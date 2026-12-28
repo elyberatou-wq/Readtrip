@@ -2,6 +2,7 @@
 import { html, api, toast } from './lib.js';
 import { APP_NAME } from './config.js';
 import { icon, avatar, empty, loading } from './parts.js';
+import { newKey, recall, remember, forgetAll, capture, restore } from './moments.js';
 import * as pages from './pages.js';
 
 export const state = { me: null, visited: {}, genres: [] };
@@ -29,7 +30,10 @@ function drawMenus() {
 
 let turn = 0;
 let leave = null; // ό,τι πρέπει να σταματήσει όταν φεύγουμε από μια σελίδα (π.χ. το chat)
-export async function show({ keepScroll = false } = {}) {
+let shown = null; // η σελίδα που φαίνεται τώρα: { key, box, keep }
+const rememberNow = () => { if (shown) remember(shown.key, capture(shown.box, shown.keep?.())); };
+
+export async function show({ keepScroll = false, moment = null } = {}) {
   const mine = ++turn;
   const path = decodeURI(location.pathname);
   const route = ROUTES.find((r) => r.pattern.test(path));
@@ -37,7 +41,7 @@ export async function show({ keepScroll = false } = {}) {
   const slow = setTimeout(() => { if (mine === turn) view.innerHTML = loading; }, 180);
   let page;
   try {
-    page = route ? await route.page({ params: route.pattern.exec(path).groups ?? {}, query: new URLSearchParams(location.search), state })
+    page = route ? await route.page({ params: route.pattern.exec(path).groups ?? {}, query: new URLSearchParams(location.search), state, own: moment?.own })
       : { title: 'Δεν βρέθηκε', body: empty('Αυτή η σελίδα δεν υπάρχει', 'Ίσως ο σύνδεσμος είναι παλιός.', html`<a class="btn" href="/">Στην αρχική</a>`) };
   } catch (error) {
     page = error.status === 401 ? { redirect: `/syndesi?meta=${encodeURIComponent(location.pathname)}` }
@@ -46,7 +50,7 @@ export async function show({ keepScroll = false } = {}) {
   }
   clearTimeout(slow);
   if (mine !== turn) return;
-  leave?.(); leave = null;
+  leave?.(); leave = null; shown = null;
   if (page.redirect) { go(page.redirect, true); return; }
   document.title = page.title ? `${page.title} | ${APP_NAME}` : `${APP_NAME}: κάθε βιβλίο, ένα ταξίδι στον χρόνο`;
   const box = document.createElement('div');
@@ -54,15 +58,27 @@ export async function show({ keepScroll = false } = {}) {
   box.innerHTML = page.body;
   view.replaceChildren(box);
   if (!keepScroll) { window.scrollTo(0, 0); if (started) view.focus({ preventScroll: true }); }
-  leave = page.mount?.(box) ?? null;
+  // Το mount γυρίζει προαιρετικά leave (τι σταματά όταν φεύγουμε) και keep (τι να θυμόμαστε για το «πίσω»).
+  const mounted = page.mount?.(box, moment?.own) ?? {};
+  leave = mounted.leave ?? null;
+  shown = { key: history.state?.key, box, keep: mounted.keep };
+  if (moment) restore(box, moment);
 }
 let started = false;
 
 export function go(path, replace) {
-  history[replace ? 'replaceState' : 'pushState'](null, '', path);
+  rememberNow();
+  history[replace ? 'replaceState' : 'pushState']({ key: newKey() }, '', path);
   return show();
 }
-export function signedIn({ user, visited }) { state.me = user; if (visited) state.visited = visited; }
+/** Ένα βήμα μέσα στην ίδια σελίδα, π.χ. η επόμενη πρόταση: το «πίσω» γυρνά στο προηγούμενο. */
+export function step() {
+  rememberNow();
+  const key = newKey();
+  history.pushState({ key, depth: (history.state?.depth ?? 0) + 1 }, '');
+  if (shown) shown.key = key;
+}
+export function signedIn({ user, visited }) { if (state.me && !user) { shown = null; forgetAll(); } state.me = user; if (visited) state.visited = visited; }
 /** Αν δεν υπάρχει σύνδεση, στέλνει στη σελίδα σύνδεσης και μετά γυρίζει πίσω. */
 export function askLogin() {
   if (state.me) return false;
@@ -97,13 +113,16 @@ document.addEventListener('submit', (event) => {
 });
 // Όταν ένα εξώφυλλο δεν φορτώσει, το αφαιρούμε και φαίνεται το σχεδιασμένο από κάτω.
 document.addEventListener('error', (event) => { if (event.target.matches?.('.cover img')) event.target.remove(); }, true);
-window.addEventListener('popstate', () => show());
+window.addEventListener('popstate', () => { rememberNow(); show({ moment: recall(history.state?.key) }); });
+window.addEventListener('pagehide', rememberNow);
+history.scrollRestoration = 'manual';
+if (!history.state?.key) history.replaceState({ key: newKey() }, '');
 
 try {
   const [meta, me] = await Promise.all([api('GET', '/meta'), api('GET', '/me')]);
   Object.assign(state, meta);
   signedIn(me);
-  await show();
+  await show({ moment: recall(history.state.key) });
 } catch (error) {
   view.innerHTML = html`<div class="wrap page">${empty(`Το ${APP_NAME} δεν ξεκίνησε`, error.message, html`<a class="btn" href="${location.pathname}">Δοκίμασε ξανά</a>`)}</div>`;
 }

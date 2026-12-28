@@ -3,11 +3,11 @@ import { html, api, toast, query } from './lib.js';
 import { cover, starsInput, timesInput, stepTimes } from './parts.js';
 import { ERA_BY_ID } from './eras.js';
 import { stampHit } from './passport.js';
-import { state, askLogin, show } from './app.js';
+import { state, askLogin, show, step } from './app.js';
 
 export const tripDialog = html`<dialog class="trip" id="trip" aria-labelledby="trip-title"><button class="shut" type="button" aria-label="Κλείσιμο">×</button><div id="trip-body"></div><p class="form-error" id="trip-error" role="alert"></p></dialog>`;
 
-export function mountTrips(box) {
+export function mountTrips(box, own) {
   const dialog = box.querySelector('#trip');
   const body = box.querySelector('#trip-body');
   let changed = false; // αν μπήκε νέο ταξίδι, το ράφι ξαναζωγραφίζεται μόλις κλείσει το παράθυρο
@@ -16,7 +16,10 @@ export function mountTrips(box) {
   const trouble = (message) => { if (dialog.open) box.querySelector('#trip-error').textContent = message; else toast(message); };
   dialog.querySelector('.shut').addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
-  dialog.addEventListener('close', () => { turn += 1; if (changed) show({ keepScroll: true }); });
+  // Κάθε πρόταση και κάθε βήμα είναι και ένα βήμα στο ιστορικό. Κλείνοντας, γυρνάμε στην αρχική όπως ήταν πριν ανοίξει το παράθυρο.
+  dialog.addEventListener('close', () => { turn += 1; if (history.state?.depth) history.go(-history.state.depth); else if (changed) show({ keepScroll: true }); });
+  let wait; // η αναζήτηση ξεκινά μόλις σταματήσει το γράψιμο
+  let now = null; // τι δείχνει το παράθυρο
 
   /* ----- Πρότεινέ μου ----- */
   let seen = [];
@@ -30,7 +33,13 @@ export function mountTrips(box) {
     } catch (error) { trouble(error.message); return; }
     if (mine !== turn) return;
     const b = r.book;
-    if (b) seen.push(b.id);
+    step();
+    if (b) seen = [...seen, b.id];
+    drawOffer(mode, r);
+  }
+  function drawOffer(mode, r) {
+    const b = r.book;
+    now = { kind: 'offer', mode, r, seen };
     const tab = (id, name) => html`<button type="button" data-mode="${id}" aria-pressed="${String(id === mode)}">${name}</button>`;
     body.innerHTML = html`<h2 id="trip-title">Σου προτείνω ένα ταξίδι</h2>
       ${state.me && html`<div class="modes">${tab('new', 'Εκεί που δεν έχω πάει')}${tab('random', 'Στην τύχη')}</div>`}
@@ -44,14 +53,16 @@ export function mountTrips(box) {
   }
 
   /* ----- Πρόσθεσε έναν σταθμό ----- */
-  function ask() {
+  function ask(q = '') {
     turn += 1;
+    now = { kind: 'ask' };
     body.innerHTML = html`<h2 id="trip-title">Πού ταξίδεψες αυτή τη φορά;</h2>
       <label>Ποιο βιβλίο διάβασες;<input id="trip-find" type="search" autocomplete="off" placeholder="Τίτλος, συγγραφέας ή ISBN"></label><ul class="hits" aria-live="polite"></ul>`;
     open();
     const input = body.querySelector('#trip-find');
+    input.value = q;
+    if (q) search(q);
     input.focus();
-    let wait;
     input.addEventListener('input', () => { clearTimeout(wait); wait = setTimeout(() => search(input.value.trim()), 220); });
   }
   async function search(q) {
@@ -64,17 +75,21 @@ export function mountTrips(box) {
     list.innerHTML = html`${found.books.slice(0, 6).map((b) => html`<li><button type="button" data-pick="${b.id}"><span class="thumb">${cover(b, true)}</span><span><b>${b.title}</b><span class="muted">${b.author}${b.publisher && html`, ${b.publisher}`}</span></span></button></li>`)}
       <li class="muted">${found.books.length ? 'Δεν είναι κάποιο από αυτά;' : 'Δεν το βρήκα στον κατάλογό μας.'} <a href="/vivlia?${query({ q })}">Ψάξε και στο Open Library</a> ή <a href="/prosthiki?${query({ title: q })}">πρόσθεσέ το</a>.</li>`;
   }
-  async function rate(id) {
+  async function rate(id, typed) {
+    clearTimeout(wait); // μια αναζήτηση που περιμένει δεν πρέπει να ακυρώσει την επιλογή
     const mine = ++turn;
     let data;
     try { data = await api('GET', `/books/${id}`); } catch (error) { trouble(error.message); return; }
     if (mine !== turn) return;
+    if (!typed) step();
+    now = { kind: 'rate', id };
     const b = data.book;
     const before = data.mine?.status === 'read' ? data.mine : null;
     body.innerHTML = html`<h2 id="trip-title">Πώς ήταν το ταξίδι;</h2><div class="offer">${cover(b, true)}<div><h3>${b.title}</h3><p class="muted">${b.author}</p>
         ${before && html`<p>Το είχες ήδη διαβάσει, οπότε το μετράω άλλη μία φορά.</p>`}
-        <form>${starsInput(before?.rating, 'Τα αστέρια σου')}${timesInput(before ? Math.min(before.times + 1, 99) : 1)}<p class="actions"><button class="btn" type="submit">${before ? 'Αποθήκευση' : 'Βάλε σφραγίδα'}</button><button class="btn ghost" type="button" data-again>Άλλο βιβλίο</button></p></form></div></div>`;
+        <form>${starsInput(typed?.rating ?? before?.rating, 'Τα αστέρια σου')}${timesInput(typed?.times ?? (before ? Math.min(before.times + 1, 99) : 1))}<p class="actions"><button class="btn" type="submit">${before ? 'Αποθήκευση' : 'Βάλε σφραγίδα'}</button><button class="btn ghost" type="button" data-again>Άλλο βιβλίο</button></p></form></div></div>`;
     const form = body.querySelector('form');
+    open();
     form.querySelector('input').focus();
     form.addEventListener('click', stepTimes);
     form.addEventListener('change', (event) => { if (event.target.name === 'rating') form.querySelector('output').textContent = `${event.target.value}/10`; });
@@ -96,9 +111,11 @@ export function mountTrips(box) {
   }
   function finish(b, isNew, before, times) {
     turn += 1;
+    now = { kind: 'finish', args: [{ title: b.title, era: b.era }, isNew, Boolean(before), times] };
     body.innerHTML = html`<h2 id="trip-title" tabindex="-1">${before ? 'Αποθηκεύτηκε' : b.era ? `Ταξίδεψες ${ERA_BY_ID[b.era].to}!` : 'Άλλο ένα ταξίδι!'}</h2>
       <p>${before ? html`Έχεις διαβάσει το «${b.title}» ${times === 1 ? 'μία φορά' : `${times} φορές`}.` : isNew ? html`Το «${b.title}» σου έδωσε μια καινούργια εποχή και μια σφραγίδα βιβλίου.` : html`Το «${b.title}» μπήκε στο διαβατήριό σου με τη δική του σφραγίδα.`}</p>
       <p class="actions"><a class="btn" href="/taxidi">Δες το διαβατήριο</a><button class="btn ghost" type="button" data-again>Πρόσθεσε κι άλλον σταθμό</button></p>`;
+    open();
     body.querySelector('h2').focus();
   }
 
@@ -106,8 +123,24 @@ export function mountTrips(box) {
     box.querySelector('#trip-error').textContent = '';
     const el = event.target.closest('[data-mode], [data-pick], [data-again]');
     if (!el) return;
-    if (el.dataset.mode) suggest(el.dataset.mode); else if (el.dataset.pick) rate(el.dataset.pick); else ask();
+    if (el.dataset.mode) suggest(el.dataset.mode); else if (el.dataset.pick) rate(el.dataset.pick); else { step(); ask(); }
   });
   box.querySelector('#suggest').addEventListener('click', () => suggest(state.me ? 'new' : 'random'));
-  box.querySelector('#been').addEventListener('click', () => { if (!askLogin()) ask(); });
+  box.querySelector('#been').addEventListener('click', () => { if (!askLogin()) { step(); ask(); } });
+
+  // Επιστροφή με το «πίσω»: ανοίγει ξανά το ίδιο παράθυρο, με την ίδια πρόταση ή ό,τι είχε γραφτεί.
+  const last = own?.trip;
+  if (last?.kind === 'offer') { seen = last.seen; drawOffer(last.mode, last.r); }
+  if (last?.kind === 'ask') ask(last.q);
+  if (last?.kind === 'rate') rate(last.id, last);
+  if (last?.kind === 'finish') finish(...last.args);
+  return {
+    keep() {
+      if (!dialog.open || !now) return {};
+      const form = body.querySelector('form');
+      if (now.kind === 'ask') return { trip: { ...now, q: body.querySelector('#trip-find').value } };
+      if (now.kind === 'rate' && form) { const f = new FormData(form); return { trip: { ...now, rating: Number(f.get('rating')) || null, times: Number(f.get('times')) || 1 } }; }
+      return { trip: now };
+    },
+  };
 }

@@ -55,9 +55,9 @@ export async function home() {
       <section><div class="section-head"><h2>Τελευταίες κριτικές</h2><a href="/anagnostes">Βρες αναγνώστες</a></div>
         <ul class="reviews two">${data.reviews.map((r) => reviewCard(r, { me: state.me }))}</ul></section>
       ${tripDialog}`,
-    mount(box) {
+    mount(box, own) {
       centerTimeline(box);
-      mountTrips(box);
+      return mountTrips(box, own);
     },
   };
 }
@@ -65,9 +65,12 @@ export async function home() {
 /* ---------- Βιβλία και αναζήτηση ---------- */
 const SORTS = { popular: 'Πιο διαβασμένα', rating: 'Καλύτερος βαθμός', title: 'Αλφαβητικά', old: 'Παλαιότερα έργα', new: 'Μπήκαν πρόσφατα' };
 
-export async function books({ query: params }) {
+export async function books({ query: params, own }) {
   const f = Object.fromEntries(['q', 'era', 'genre', 'sort'].map((k) => [k, params.get(k) ?? '']));
   const data = await api('GET', `/books?${query(f)}`);
+  // Αν είχαν πατηθεί μερικά «Δείξε περισσότερα», το «πίσω» τα φέρνει ξανά όλα.
+  const extra = await Promise.all(Array.from({ length: (own?.pages ?? 1) - 1 }, (_, i) => api('GET', `/books?${query({ ...f, page: i + 2 })}`)));
+  data.books.push(...extra.flatMap((x) => x.books));
   const era = ERA_BY_ID[f.era];
   const title = f.q ? `Αποτελέσματα για «${f.q}»` : era?.name ?? 'Βιβλία';
   return {
@@ -90,7 +93,7 @@ export async function books({ query: params }) {
       const apply = () => go(`/vivlia?${query(Object.fromEntries(new FormData(form)))}`);
       form.addEventListener('submit', (e) => { e.preventDefault(); apply(); });
       form.querySelectorAll('select').forEach((s) => s.addEventListener('change', apply));
-      let page = 1;
+      let page = own?.pages ?? 1;
       button(box, '#more', async (el) => {
         el.disabled = true;
         try {
@@ -102,17 +105,23 @@ export async function books({ query: params }) {
         el.disabled = false;
       });
       if (f.q.length > 2) loadOnline(box.querySelector('#online'), f.q, new Set(data.books.map((b) => b.id)));
+      return { keep: () => ({ pages: page }) };
     },
   };
 }
 
+const foundOnline = new Map(); // ό,τι βρέθηκε στο Open Library, για να μην ξαναψάχνουμε με κάθε «πίσω»
 async function loadOnline(section, q, known) {
-  let result;
+  let result = '';
+  const show = () => { section.innerHTML = html`<h2>Άλλες ελληνικές εκδόσεις</h2>${result}`; };
+  const list = (books) => { const fresh = books.filter((b) => !known.has(b.id)); return fresh.length ? bookGrid(fresh) : html`<p class="muted">Δεν βρέθηκε άλλη ελληνική έκδοση στο Open Library.</p>`; };
+  if (foundOnline.has(q)) { result = list(foundOnline.get(q)); show(); return; }
   try {
-    const fresh = (await api('GET', `/books/online?${query({ q })}`)).books.filter((b) => !known.has(b.id));
-    result = fresh.length ? bookGrid(fresh) : html`<p class="muted">Δεν βρέθηκε άλλη ελληνική έκδοση στο Open Library.</p>`;
+    const { books: found } = await api('GET', `/books/online?${query({ q })}`);
+    foundOnline.set(q, found);
+    result = list(found);
   } catch (error) { result = html`<p class="muted">${error.message} Τα υπόλοιπα βιβλία δουλεύουν κανονικά.</p>`; }
-  section.innerHTML = html`<h2>Άλλες ελληνικές εκδόσεις</h2>${result}`;
+  show();
 }
 
 /* ---------- Σελίδα βιβλίου ---------- */
@@ -137,6 +146,10 @@ export async function book({ params }) {
         <div class="sheet right"><section id="mine" aria-label="Η δική μου ανάγνωση"></section>
         <aside class="stats" id="stats"></aside></div>
       </article>
+      <section class="to-find"><h2>Πού θα το βρω</h2>
+          <ul class="links">${placesFor(b).map((p) => html`<li><a href="${p.url}" target="_blank" rel="noopener" ${p.copy && html`data-copy="${p.copy}"`}><b>${p.name}</b><span>${p.note}</span>${icon('out')}</a></li>`)}</ul>
+          <p class="muted tiny">Οι σύνδεσμοι ανοίγουν αναζήτηση. Το ${APP_NAME} δεν ξέρει αν υπάρχει διαθέσιμο αντίτυπο.</p>
+      </section>
       ${!b.era && html`<section class="missing"><p><b>Σε ποια εποχή σε ταξιδεύει;</b> Μετράει πότε γίνεται η ιστορία, όχι πότε γράφτηκε. Αν δεν έχει εποχή, όπως πολλά ποιήματα και δοκίμια, άφησέ το κενό.</p>
         <form id="era" class="inline"><label class="sr" for="pr">Εποχή</label><select id="pr" name="era" required><option value="">Διάλεξε εποχή</option>${eraOptions()}</select><button class="btn ghost" type="submit">Αποθήκευση</button></form></section>`}
       ${!b.genre && html`<section class="missing"><p><b>Τι είδους βιβλίο είναι;</b> Έτσι θα το βρίσκουν κι άλλοι.</p>
@@ -144,10 +157,7 @@ export async function book({ params }) {
       ${data.rooms.length > 0 && html`<section><h2>Μίλα γι᾿ αυτό</h2><div class="chips">${data.rooms.map((x) => html`<a href="/chat/${x.id}">${icon('chat')} ${x.name}</a>`)}</div></section>`}
       <div class="columns">
         <section><h2>Κριτικές</h2><ul class="reviews" id="reviews"></ul></section>
-        <section class="find-it"><h2>Πού θα το βρω</h2>
-          <ul class="links">${placesFor(b).map((p) => html`<li><a href="${p.url}" target="_blank" rel="noopener" ${p.copy && html`data-copy="${p.copy}"`}><b>${p.name}</b><span>${p.note}</span>${icon('out')}</a></li>`)}</ul>
-          <p class="muted tiny">Οι σύνδεσμοι ανοίγουν αναζήτηση. Το ${APP_NAME} δεν ξέρει αν υπάρχει διαθέσιμο αντίτυπο.</p>
-          <h3>Το είδαν αναγνώστες</h3><ul class="sightings" id="sightings"></ul>
+        <section class="find-it"><h2>Το είδαν αναγνώστες</h2><ul class="sightings" id="sightings"></ul>
           <form id="saw" class="stack"><label>Βιβλιοπωλείο ή βιβλιοθήκη<input name="place" required maxlength="80"></label><label>Πόλη<input name="city" maxlength="60"></label><p class="form-error" role="alert"></p><button class="btn ghost" type="submit">Το είδα εδώ</button></form>
         </section>
       </div>
@@ -286,7 +296,7 @@ export async function journey({ query: params }) {
       ${rest.length > 0 && html`<section><h2>Προτάσεις</h2>${bookGrid(rest)}</section>`}
       ${era && !shelf.books.length && empty('Κανένα βιβλίο σε αυτή τη στάση ακόμα', 'Ξέρεις κάποιο που διαδραματίζεται τότε; Πρόσθεσε το πρώτο.', html`<a class="btn" href="/prosthiki">Πρόσθεσε βιβλίο</a>`)}
       ${!state.me && html`<aside class="missing"><p>Με λογαριασμό, κάθε εποχή που διαβάζεις χρωματίζεται.</p><a class="btn" href="/eggrafi">Φτιάξε λογαριασμό</a></aside>`}`,
-    mount(box) { centerTimeline(box); return era || !mine.reader ? null : mountPassport(box, mine); },
+    mount(box, own) { centerTimeline(box); return era || !mine.reader ? null : mountPassport(box, mine, own); },
   };
 }
 
@@ -358,7 +368,7 @@ export async function room({ params }) {
       });
       drawJoin(); drawMembers(d.members); add(d); log.scrollTop = log.scrollHeight;
       timer = setTimeout(poll, 3000);
-      return () => { stopped = true; clearTimeout(timer); };
+      return { leave: () => { stopped = true; clearTimeout(timer); } };
     },
   };
 }
@@ -422,12 +432,12 @@ export async function reader({ params, query: search }) {
       <nav class="switch" aria-label="Ενότητες προφίλ">${Object.entries(TABS).map(([id, [name, list]]) => html`<a href="/anagnostes/${r.username}?tab=${id}" ${id === tab ? html`aria-current="page"` : ''}>${name} <span>${list.length}</span></a>`)}</nav>
       ${!items.length ? empty(d.isMe ? 'Τίποτα εδώ ακόμα' : 'Δεν υπάρχει κάτι εδώ ακόμα', d.isMe ? 'Βρες ένα βιβλίο που έχεις διαβάσει και σημείωσέ το.' : 'Ρίξε μια ματιά στις άλλες ενότητες.', d.isMe && html`<a class="btn" href="/vivlia">Βρες βιβλίο</a>`)
         : tab === 'diavatirio' ? passport(`Διαβατήριο: ${r.name}`) : tab === 'kritikes' ? html`<ul class="reviews two">${items.map((m) => reviewCard(m, { me: state.me }))}</ul>` : bookGrid(items.map(own))}`,
-    mount(box) {
-      const close = mountPassport(box, d);
+    mount(box, own) {
+      const held = mountPassport(box, d, own);
       centerTimeline(box);
       mountFollow(box, () => show({ keepScroll: true }));
       button(box, '#logout', async () => { try { await api('POST', '/logout'); signedIn({ user: null, visited: {} }); toast('Αποσυνδέθηκες.'); go('/'); } catch (error) { toast(error.message); } });
-      return close;
+      return held;
     },
   };
 }

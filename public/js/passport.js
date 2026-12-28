@@ -85,20 +85,22 @@ export const passport = (title) => html`<section class="passport" aria-roledescr
   <div class="turner"><button class="btn ghost small" type="button" data-turn="-1">Πίσω</button><span class="where" aria-live="polite"></span><button class="btn small" type="button" data-turn="1">Άνοιξέ το</button></div></section>`;
 
 /** Ζωντανεύει το διαβατήριο: κουμπιά, βελάκια, σύρσιμο με το δάχτυλο. Σε κινητό φαίνεται μία σελίδα τη φορά. */
-export function mountPassport(box, data) {
+export function mountPassport(box, data, own) {
   const root = box.querySelector('.passport');
-  if (!root) return () => {};
+  if (!root) return {};
   const spread = root.querySelector('.spread');
   const booklet = root.querySelector('.booklet');
   const pages = pagesOf(data);
   const narrow = matchMedia('(max-width: 760px)');
-  let turned = 0; let leaves = [];
+  let leaves = [];
+  // Ανοίγει στη σελίδα που το είχαμε αφήσει.
+  let turned = own?.page ? (narrow.matches ? own.page : Math.ceil(own.page / 2)) : 0;
 
   const face = (p, i, side) => html`<div class="face ${side} ${p ? `is-${p.kind}` : 'is-plain'}" data-page="${i}">${p?.body}${p && !['front', 'back'].includes(p.kind) && html`<span class="folio">${i}</span>`}</div>`;
   function build() {
     const single = narrow.matches;
     // Στο κινητό κάθε σελίδα είναι ένα φύλλο, στον υπολογιστή κάθε φύλλο έχει δύο. Κρατάμε τη θέση μας όταν αλλάζει.
-    const at = !leaves.length ? 0 : single ? Math.min(turned * 2, pages.length - 1) : Math.ceil(turned / 2);
+    const at = !leaves.length ? Math.min(turned, single ? pages.length - 1 : pages.length / 2) : single ? Math.min(turned * 2, pages.length - 1) : Math.ceil(turned / 2);
     spread.classList.toggle('single', single);
     booklet.innerHTML = single ? pages.map((p, i) => html`<div class="leaf">${face(p, i, 'recto')}${face(null, i, 'verso')}</div>`).join('')
       : chunk(pages, 2).map(([a, b], i) => html`<div class="leaf">${face(a, i * 2, 'recto')}${face(b, i * 2 + 1, 'verso')}</div>`).join('');
@@ -154,7 +156,7 @@ export function mountPassport(box, data) {
   });
   narrow.addEventListener('change', build);
   build();
-  return () => narrow.removeEventListener('change', build);
+  return { leave: () => narrow.removeEventListener('change', build), keep: () => ({ page: narrow.matches ? turned : turned * 2 }) };
 }
 
 /** Η στιγμή που πέφτουν οι σφραγίδες: πρώτα η μεγάλη, αν η εποχή είναι καινούργια, και μετά η μικρή του βιβλίου. */
