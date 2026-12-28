@@ -86,7 +86,8 @@ async function readJson(req) {
 
 async function sendFile(req, res, pathname) {
   const file = normalize(join(PUBLIC, decode(pathname)));
-  const isAsset = extname(file) !== '';
+  // Ένα όνομα αναγνώστη μπορεί να έχει τελεία, χωρίς να είναι αρχείο.
+  const isAsset = extname(file) !== '' && !pathname.startsWith('/anagnostes/');
   const target = isAsset && file.startsWith(PUBLIC + sep) ? file : join(PUBLIC, 'index.html');
   try {
     let data = await readFile(target);
@@ -96,7 +97,7 @@ async function sendFile(req, res, pathname) {
     res.end(req.method === 'HEAD' ? undefined : data);
   } catch (error) {
     if (error.code !== 'ENOENT' && error.code !== 'ERR_INVALID_ARG_VALUE') throw error;
-    res.writeHead(404, SECURITY).end('Δεν βρέθηκε.');
+    res.writeHead(404, { ...SECURITY, 'Content-Type': 'text/plain; charset=utf-8' }).end('Δεν βρέθηκε.');
   }
 }
 

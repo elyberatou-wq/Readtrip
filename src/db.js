@@ -1,5 +1,6 @@
 // Η βάση δεδομένων: ένα αρχείο SQLite, χωρίς εγκατάσταση τίποτα επιπλέον.
 import { DatabaseSync } from 'node:sqlite';
+import { userKey } from './text.js';
 
 export function openDatabase(file) {
   const db = new DatabaseSync(file);
@@ -10,6 +11,7 @@ export function openDatabase(file) {
     CREATE TABLE IF NOT EXISTS users (
       id         INTEGER PRIMARY KEY,
       username   TEXT NOT NULL UNIQUE,
+      handle     TEXT, -- το όνομα χωρίς τόνους και κεφαλαία: πρέπει να είναι μοναδικό
       name       TEXT NOT NULL,
       bio        TEXT NOT NULL DEFAULT '',
       city       TEXT NOT NULL DEFAULT '',
@@ -127,5 +129,10 @@ export function openDatabase(file) {
   if (!has.has('read_at')) {
     db.exec("ALTER TABLE marks ADD COLUMN read_at INTEGER; UPDATE marks SET read_at = updated_at WHERE status = 'read'");
   }
+  if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'handle')) {
+    db.exec('ALTER TABLE users ADD COLUMN handle TEXT');
+    for (const u of db.prepare('SELECT id, username FROM users').all()) db.prepare('UPDATE users SET handle = ? WHERE id = ?').run(userKey(u.username), u.id);
+  }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_handle ON users(handle)');
   return db;
 }

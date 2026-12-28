@@ -50,12 +50,13 @@ export function eraStamp(era, { at, sample } = {}) {
 /** Πότε μπήκε η πρώτη σφραγίδα κάθε εποχής. */
 const firstVisits = (read) => read.reduce((seen, m) => (m.era && !(seen[m.era] <= m.readAt) ? { ...seen, [m.era]: m.readAt } : seen), {});
 
-function bookStamp(m, i) {
-  return html`<a class="book-stamp form-${i % 4}" href="/vivlia/${m.id}" style="--ink-color:${INKS[(m.id * 7 + i) % 6]};--tilt:${TILT[(i * 3) % TILT.length] / 2.5}deg">
-    <b>${m.title}</b><span>${day(m.readAt)}${m.rating && ` ★ ${m.rating}/10`}</span>${m.times > 1 && html`<em>×${m.times}<span class="sr"> φορές</span></em>`}</a>`;
-}
+// Το σχήμα και το μελάνι βγαίνουν από το βιβλίο, ώστε η σφραγίδα που πέφτει να είναι ίδια με αυτή στο διαβατήριο.
+const bookLook = (m) => html`class="book-stamp form-${m.id % 4}" style="--ink-color:${INKS[m.id % 6]};--tilt:${TILT[(m.id * 3) % TILT.length] / 2.5}deg"`;
+const bookFace = (m) => html`<b>${m.title}</b><span>${day(m.readAt)}${m.rating && ` ★ ${m.rating}/10`}</span>${m.times > 1 && html`<em>×${m.times}<span class="sr"> φορές</span></em>`}`;
+const bookStamp = (m) => html`<a ${bookLook(m)} href="/vivlia/${m.id}">${bookFace(m)}</a>`;
 const chunk = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
-const latin = (text) => text.toUpperCase().replace(/[^A-Z0-9]+/g, '<');
+const LATIN = { Α: 'A', Β: 'V', Γ: 'G', Δ: 'D', Ε: 'E', Ζ: 'Z', Η: 'I', Θ: 'TH', Ι: 'I', Κ: 'K', Λ: 'L', Μ: 'M', Ν: 'N', Ξ: 'X', Ο: 'O', Π: 'P', Ρ: 'R', Σ: 'S', Τ: 'T', Υ: 'Y', Φ: 'F', Χ: 'CH', Ψ: 'PS', Ω: 'O' };
+const latin = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase().replace(/[Α-Ω]/g, (c) => LATIN[c] ?? c).replace(/[^A-Z0-9]+/g, '<');
 
 /** Οι σελίδες του διαβατηρίου με τη σειρά, ξεκινώντας από το εξώφυλλο. */
 function pagesOf({ reader, marks, isMe }) {
@@ -70,7 +71,7 @@ function pagesOf({ reader, marks, isMe }) {
         <div><dt>Ημερομηνία έκδοσης</dt><dd>${day(reader.since)}</dd></div><div><dt>Ταξίδια</dt><dd>${read.length}</dd></div><div><dt>Εποχές</dt><dd>${done} από τις ${ERAS.length}</dd></div></dl></div>
         <p class="wish">Ο κάτοχος μπορεί να ταξιδεύει ελεύθερα σε κάθε εποχή, αρκεί να έχει διαβάσει ένα βιβλίο.</p><p class="machine" aria-hidden="true">${line}</p>` },
     ...chunk(ERAS, 5).map((eras) => ({ name: 'Εποχές', kind: 'eras', body: html`<h3>Εποχές</h3><ul>${eras.map((e) => html`<li><a href="/taxidi?epoxi=${e.id}" aria-label="${e.name}: ${visits[e.id] ? `σφραγίδα από ${day(visits[e.id])}` : 'χωρίς σφραγίδα ακόμα'}">${eraStamp(e, { at: visits[e.id] })}</a></li>`)}</ul>` })),
-    ...(read.length ? chunk(read, 8) : [[]]).map((list, p) => ({ name: 'Ταξίδια', kind: 'trips', body: html`<h3>Ταξίδια</h3>${list.length ? html`<ul>${list.map((m, i) => html`<li>${bookStamp(m, p * 8 + i)}</li>`)}</ul>`
+    ...(read.length ? chunk(read, 8) : [[]]).map((list) => ({ name: 'Ταξίδια', kind: 'trips', body: html`<h3>Ταξίδια</h3>${list.length ? html`<ul>${list.map((m) => html`<li>${bookStamp(m)}</li>`)}</ul>`
       : html`<p class="wish">${isMe ? 'Εδώ θα μπαίνει μια σφραγίδα για κάθε βιβλίο που διαβάζεις.' : 'Καμία σφραγίδα ακόμα.'}</p>${isMe && html`<a class="btn small" href="/vivlia">Βρες το πρώτο</a>`}`}` })),
   ];
   // Το οπισθόφυλλο πέφτει πάντα στην πίσω όψη ενός φύλλου.
@@ -152,11 +153,22 @@ export function mountPassport(box, data) {
   return () => narrow.removeEventListener('change', build);
 }
 
-/** Η στιγμή που πέφτει μια καινούργια σφραγίδα. */
-export function stampHit(era, parent = document.body) {
+/** Η στιγμή που πέφτουν οι σφραγίδες: πρώτα η μεγάλη, αν η εποχή είναι καινούργια, και μετά η μικρή του βιβλίου. */
+let clearHits = () => {};
+export function stampHit({ era = null, book }, parent = document.body) {
+  clearHits();
   const el = document.createElement('div');
-  el.className = 'stamp-hit';
-  el.innerHTML = eraStamp(era, { at: Date.now() });
   parent.append(el);
-  setTimeout(() => el.remove(), 2200);
+  const timers = [];
+  clearHits = () => { timers.forEach(clearTimeout); el.remove(); };
+  const small = () => {
+    const wrap = document.createElement('div');
+    wrap.className = 'stamp-hit small';
+    wrap.innerHTML = html`<div class="pad"><div ${bookLook(book)}>${bookFace({ readAt: Date.now(), ...book })}</div></div>`;
+    el.replaceChildren(wrap);
+    timers.push(setTimeout(clearHits, 1900));
+  };
+  if (!era) { small(); return; }
+  el.innerHTML = html`<div class="stamp-hit">${eraStamp(era, { at: Date.now() })}</div>`;
+  timers.push(setTimeout(small, 1900));
 }

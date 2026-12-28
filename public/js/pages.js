@@ -171,14 +171,19 @@ export async function book({ params }) {
       };
       const refresh = async () => { data = await api('GET', `/books/${b.id}`); drawShared(); };
 
-      const save = async (change) => {
+      const save = async (change, stamps = true) => {
         const next = { ...mine, ...change };
         const before = Object.keys(state.visited).length;
+        const old = mine;
         const r = await api('PUT', `/books/${b.id}/mark`, next.status ? next : { status: null });
         mine = r.mine ?? NO_MARK;
         state.visited = r.visited;
         await refresh();
-        return Object.keys(state.visited).length > before;
+        const fresh = Object.keys(state.visited).length > before;
+        // Κάθε ανάγνωση αφήνει σφραγίδα, και η επανάληψη επίσης.
+        const again = mine.status === 'read' && (old.status !== 'read' || mine.times > old.times);
+        if (again && stamps) stampHit({ era: fresh && ERA_BY_ID[b.era], book: { id: b.id, title: b.title, rating: mine.rating, times: mine.times } });
+        return fresh;
       };
 
       const drawMine = () => {
@@ -207,8 +212,7 @@ export async function book({ params }) {
           const stamped = await save(status === 'read' ? { status } : { ...NO_MARK, status });
           drawMine();
           $(`[data-status=${el.dataset.status}]`).focus();
-          const undo = previous.status === 'read' ? async () => { try { await save(previous); drawMine(); } catch (error) { toast(error.message); } } : null;
-          if (stamped) stampHit(ERA_BY_ID[data.book.era]);
+          const undo = previous.status === 'read' ? async () => { try { await save(previous, false); drawMine(); } catch (error) { toast(error.message); } } : null;
           toast(stamped ? `Νέα σφραγίδα: ταξίδεψες ${ERA_BY_ID[data.book.era].to}!` : status === 'read' ? 'Μπήκε στα διαβασμένα σου.' : status === 'want' ? 'Μπήκε στη λίστα σου.' : 'Αφαιρέθηκε.', undo);
         } catch (error) { toast(error.message); el.disabled = false; }
       });
@@ -230,7 +234,6 @@ export async function book({ params }) {
           // Ένα αστέρι αρκεί: το βιβλίο μπαίνει μόνο του στα διαβασμένα.
           const stamped = await save(name === 'rating' ? { status: 'read', rating: Number(value) } : { recommend: checked ? 1 : 0 });
           if (first) { drawMine(); $('.stars input:checked')?.focus(); }
-          if (stamped) stampHit(ERA_BY_ID[data.book.era]);
           toast(stamped ? `Έβαλες ${value} στα 10 και ταξίδεψες ${ERA_BY_ID[data.book.era].to}!` : name === 'rating' ? `Έβαλες ${value} στα 10.` : checked ? 'Το προτείνεις.' : 'Δεν το προτείνεις πια.');
         } catch (error) { toast(error.message); drawMine(); }
       });
@@ -280,7 +283,7 @@ export async function journey({ query: params }) {
       ${!era && mine.reader && passport('Το διαβατήριό μου')}
       ${era && read.length > 0 && html`<section><h2>Διάβασα από εδώ</h2>${bookGrid(read)}</section>`}
       ${pick}
-      ${rest.length > 0 && html`<section><h2>${era && read.length ? 'Κι άλλα από εδώ' : 'Βιβλία από εδώ'}</h2>${bookGrid(rest)}</section>`}
+      ${rest.length > 0 && html`<section><h2>Προτάσεις</h2>${bookGrid(rest)}</section>`}
       ${era && !shelf.books.length && empty('Κανένα βιβλίο σε αυτή τη στάση ακόμα', 'Ξέρεις κάποιο που διαδραματίζεται τότε; Πρόσθεσε το πρώτο.', html`<a class="btn" href="/prosthiki">Πρόσθεσε βιβλίο</a>`)}
       ${!state.me && html`<aside class="missing"><p>Με λογαριασμό, κάθε εποχή που διαβάζεις χρωματίζεται.</p><a class="btn" href="/eggrafi">Φτιάξε λογαριασμό</a></aside>`}`,
     mount(box) { centerTimeline(box); return era || !mine.reader ? null : mountPassport(box, mine); },
@@ -457,12 +460,27 @@ export function signup({ query: params }) {
     title: 'Νέος λογαριασμός', className: 'narrow form-page',
     body: html`<h1>Φτιάξε λογαριασμό</h1><form class="stack" id="signup">
       <label>Πώς σε λένε<input name="name" autocomplete="name" required maxlength="60"></label>
-      <label>Όνομα χρήστη<input name="username" autocomplete="username" autocapitalize="none" required pattern="[A-Za-z0-9_]{3,20}" title="3 έως 20 λατινικά γράμματα, αριθμοί ή _"><small>Λατινικά γράμματα, αριθμοί ή _</small></label>
+      <label>Όνομα χρήστη<input name="username" autocomplete="username" autocapitalize="none" required minlength="2" maxlength="30"><small>Στα ελληνικά ή στα αγγλικά, όπως σου αρέσει</small></label>
       <label>Πόλη (προαιρετικά)<input name="city" maxlength="60"></label>
       <label>Κωδικός<input name="password" type="password" autocomplete="new-password" required minlength="8"><small>Τουλάχιστον 8 χαρακτήρες</small></label>
+      <label>Ο κωδικός ξανά<input name="again" type="password" autocomplete="new-password" required aria-describedby="same"><small id="same" aria-live="polite">Για να σιγουρευτούμε ότι τον έγραψες σωστά</small></label>
       <p class="form-error" role="alert"></p><button class="btn" type="submit">Φτιάξε λογαριασμό</button></form>
       <p>Έχεις ήδη; <a href="/syndesi?${query({ meta: next })}">Συνδέσου</a></p>`,
-    mount(box) { onSubmit(box.querySelector('#signup'), async (body) => { signedIn(await api('POST', '/signup', body)); toast(`Καλώς ήρθες, ${state.me.name}!`); go(next, true); }); },
+    mount(box) {
+      const { password, again } = box.querySelector('#signup').elements;
+      const note = box.querySelector('#same');
+      const check = () => {
+        const wrong = again.value !== '' && again.value !== password.value;
+        note.textContent = !again.value ? 'Για να σιγουρευτούμε ότι τον έγραψες σωστά' : wrong ? 'Οι δύο κωδικοί δεν είναι ίδιοι' : 'Οι δύο κωδικοί ταιριάζουν';
+        note.classList.toggle('bad', wrong);
+        again.setAttribute('aria-invalid', String(wrong));
+      };
+      password.addEventListener('input', check); again.addEventListener('input', check);
+      onSubmit(box.querySelector('#signup'), async ({ again: second, ...body }) => {
+        if (second !== body.password) { again.focus(); throw new Error('Ο λογαριασμός δεν φτιάχτηκε ακόμα. Γράψε ξανά τον δεύτερο κωδικό.'); }
+        signedIn(await api('POST', '/signup', body)); toast(`Καλώς ήρθες, ${state.me.name}!`); go(next, true);
+      });
+    },
   };
 }
 export function settings() {

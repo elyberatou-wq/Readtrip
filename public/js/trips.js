@@ -89,7 +89,7 @@ export function mountTrips(box) {
         const isNew = b.era && !state.visited[b.era];
         state.visited = r.visited;
         changed = true;
-        if (isNew) stampHit(ERA_BY_ID[b.era], dialog);
+        if (!before || times > before.times) stampHit({ era: isNew && ERA_BY_ID[b.era], book: { id: b.id, title: b.title, rating, times } }, dialog);
         finish(b, isNew, before, times);
       } catch (error) { trouble(error.message); submit.disabled = false; }
     });

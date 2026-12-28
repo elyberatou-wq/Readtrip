@@ -2,8 +2,8 @@
 import { hashPassword, checkPassword, createSession, endSession, createLimiter } from './auth.js';
 import { insertBook, searchClause, GENRES, workKey } from './catalog.js';
 import { ERAS, ERA_BY_ID } from '../public/js/eras.js';
-import { recommend } from './recommend.js';
-import { normalize, toLatin, cleanIsbn } from './text.js';
+import { recommend, lucky } from './recommend.js';
+import { normalize, toLatin, cleanIsbn, userKey } from './text.js';
 
 export class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -28,7 +28,7 @@ export function createApi({ db, openLibrary }) {
 
   const needUser = (ctx) => ctx.user ?? fail(401, 'Χρειάζεται να συνδεθείς πρώτα.');
   const needBook = (id) => one('SELECT * FROM books WHERE id = ?', whole(id) ?? -1) ?? fail(404, 'Δεν βρέθηκε αυτό το βιβλίο.');
-  const needReader = (username) => one('SELECT * FROM users WHERE username = ?', String(username).toLowerCase())
+  const needReader = (username) => one('SELECT * FROM users WHERE handle = ?', userKey(username))
     ?? fail(404, 'Δεν βρέθηκε αυτός ο αναγνώστης.');
   const publicUser = (u) => u && ({ id: u.id, username: u.username, name: u.name, bio: u.bio, city: u.city, hue: u.hue, demo: u.is_demo, since: u.created_at });
   const userSearch = (u) => { const s = `${u.name} ${u.username} ${u.city}`; return `${normalize(s)} ${toLatin(s)}`; };
@@ -72,30 +72,32 @@ export function createApi({ db, openLibrary }) {
     'GET /api/me': (ctx) => ({ user: publicUser(ctx.user), visited: ctx.user ? visited(ctx.user.id) : {} }),
 
     async 'POST /api/signup'(ctx) {
-      const username = text(ctx.body.username, 30).toLowerCase();
+      const username = text(ctx.body.username, 60).normalize('NFC').replace(/\s+/g, ' ');
+      const handle = userKey(username);
       const name = text(ctx.body.name, 60);
       const password = typeof ctx.body.password === 'string' ? ctx.body.password : '';
-      if (!/^[a-z0-9_]{3,20}$/.test(username)) fail(400, 'Το όνομα χρήστη θέλει 3 έως 20 λατινικά γράμματα, αριθμούς ή _.');
+      if (username.length < 2 || username.length > 30) fail(400, 'Το όνομα χρήστη θέλει από 2 έως 30 χαρακτήρες.');
+      if (!/^[\p{L}\p{M}\p{N} ._'’-]+$/u.test(username) || !/[\p{L}\p{N}]/u.test(username)) fail(400, 'Στο όνομα χρήστη βάλε γράμματα, αριθμούς, κενά, τελείες ή παύλες.');
       if (!name) fail(400, 'Γράψε το όνομα που θα βλέπουν οι άλλοι.');
       if (password.length < 8 || password.length > 200) fail(400, 'Ο κωδικός θέλει τουλάχιστον 8 χαρακτήρες.');
       const hash = await hashPassword(password);
-      if (one('SELECT 1 FROM users WHERE username = ?', username)) fail(409, 'Αυτό το όνομα χρήστη υπάρχει ήδη. Δοκίμασε κάποιο άλλο.');
+      if (one('SELECT 1 FROM users WHERE handle = ?', handle)) fail(409, 'Αυτό το όνομα χρήστη υπάρχει ήδη. Δοκίμασε κάποιο άλλο.');
       const city = text(ctx.body.city, 60);
-      const { lastInsertRowid: id } = run(`INSERT INTO users (username, name, city, hue, password, search, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        username, name, city, Math.floor(Math.random() * 6), hash, userSearch({ username, name, city }), Date.now());
+      const { lastInsertRowid: id } = run(`INSERT INTO users (username, handle, name, city, hue, password, search, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        username, handle, name, city, Math.floor(Math.random() * 6), hash, userSearch({ username, name, city }), Date.now());
       login(ctx, id);
       return { user: publicUser(one('SELECT * FROM users WHERE id = ?', id)), visited: {} };
     },
 
     async 'POST /api/login'(ctx) {
-      const username = text(ctx.body.username, 30).toLowerCase();
-      if (limiter.blocked(username)) fail(429, 'Πολλές αποτυχημένες προσπάθειες. Δοκίμασε ξανά σε 10 λεπτά.');
-      const user = one('SELECT * FROM users WHERE username = ?', username);
+      const handle = userKey(text(ctx.body.username, 60));
+      if (limiter.blocked(handle)) fail(429, 'Πολλές αποτυχημένες προσπάθειες. Δοκίμασε ξανά σε 10 λεπτά.');
+      const user = one('SELECT * FROM users WHERE handle = ?', handle);
       if (!user || !(await checkPassword(String(ctx.body.password ?? ''), user.password))) {
-        limiter.fail(username);
+        limiter.fail(handle);
         fail(401, 'Το όνομα χρήστη ή ο κωδικός δεν είναι σωστά.');
       }
-      limiter.clear(username);
+      limiter.clear(handle);
       login(ctx, user.id);
       return { user: publicUser(user), visited: visited(user.id) };
     },
@@ -139,7 +141,9 @@ export function createApi({ db, openLibrary }) {
       const skip = new Set(String(ctx.query.get('not') ?? '').split(',').map(Number));
       const candidates = all(`SELECT ${BOOK}, b.description, ${STATS} FROM books b
         WHERE b.work NOT IN (SELECT x.work FROM marks m JOIN books x ON x.id = m.book_id WHERE m.user_id = ? AND m.status = 'read')`, me).filter((b) => !skip.has(b.id));
-      if (!me || ctx.query.get('mode') === 'random') return { book: candidates[Math.floor(Math.random() * candidates.length)] ?? null, reasons: [] };
+      if (!me || ctx.query.get('mode') === 'random') {
+        return lucky({ candidates, been: me ? new Set(Object.keys(visited(me))) : null }) ?? { book: null, reasons: [] };
+      }
       const mine = all(`SELECT b.title, b.author, b.genre, b.era, m.rating FROM marks m JOIN books b ON b.id = m.book_id WHERE m.user_id = ? AND m.status = 'read'`, me);
       const fans = new Map();
       for (const [id, { percent }] of [...matches(me)].filter(([, m]) => m.percent >= 70).sort((x, y) => x[1].percent - y[1].percent)) {

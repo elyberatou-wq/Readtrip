@@ -8,6 +8,19 @@ import { ERA_BY_ID } from '../public/js/eras.js';
 const LIKED = 8;
 const mean = (list) => list.reduce((sum, n) => sum + n, 0) / list.length;
 
+const rating = (book) => `Οι αναγνώστες τού δίνουν ${String(book.average).replace('.', ',')} στα 10.`;
+
+/** Ένα βιβλίο στην τύχη, από όσα έχουν εποχή και περιγραφή, ώστε να ξέρει ο αναγνώστης τι του προτείνουμε. */
+export function lucky({ candidates, been = null, random = Math.random }) {
+  const pool = candidates.filter((b) => b.era && b.description);
+  const book = pool[Math.floor(random() * pool.length)];
+  if (!book) return null;
+  const reasons = ['Βγήκε στην τύχη.'];
+  if (been) reasons.push(`${been.has(book.era) ? 'Έχεις ξαναπάει' : 'Δεν έχεις πάει ακόμα'} ${ERA_BY_ID[book.era].to}.`);
+  if (book.average) reasons.push(rating(book));
+  return { book, reasons };
+}
+
 /**
  * mine: όσα διάβασε { title, author, genre, era, rating }. candidates: αδιάβαστα βιβλία με average.
  * fans: Map από id βιβλίου σε { name, demo, percent, rating }, ο πιο ταιριαστός αναγνώστης που το αγάπησε.
@@ -31,7 +44,7 @@ export function recommend({ mine, candidates, fans, random = Math.random }) {
     if (fan) why.push([2, `${fan.name}${fan.demo ? ' (δοκιμαστικό προφίλ)' : ''}: ${fan.rating} στα 10. Έχετε ${fan.percent}% κοινό γούστο.`]);
     const marks = genres.get(book.genre);
     if (marks?.length >= 2 && mean(marks) >= 7.5) why.push([1.5, `Βάζεις ψηλούς βαθμούς σε αυτό το είδος: ${book.genre}.`]);
-    if (book.average >= LIKED) why.push([(book.average - 6) / 4, `Οι αναγνώστες τού δίνουν ${String(book.average).replace('.', ',')} στα 10.`]);
+    if (book.average >= LIKED) why.push([(book.average - 6) / 4, rating(book)]);
     // Λίγη τύχη, ώστε οι ισοβαθμίες να μη βγάζουν πάντα το ίδιο βιβλίο.
     return { book, reasons: why.map(([, text]) => text).slice(0, 2), score: why.reduce((sum, [points]) => sum + points, 0) + random() * 0.4 };
   });

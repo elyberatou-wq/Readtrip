@@ -1,4 +1,4 @@
-import { recommend } from '../src/recommend.js';
+import { recommend, lucky } from '../src/recommend.js';
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../server.js';
@@ -72,6 +72,16 @@ test('λογαριασμός: εγγραφή, λάθος κωδικός, απο�
   await call('POST', '/api/logout', {});
   assert.equal((await call('GET', '/api/me')).user, null);
   assert.equal((await call('POST', '/api/login', { username: 'Maria', password: 'mystikos-kodikos' })).status, 200);
+});
+
+test('ονόματα χρήστη στα ελληνικά, μοναδικά χωρίς να μετρούν τόνοι και κεφαλαία', async () => {
+  const signup = (username) => client()('POST', '/api/signup', { username, name: 'Δοκιμή', password: 'mystikos-kodikos' });
+  const made = await signup('  Ευρυδίκη  Λ. ');
+  assert.equal(made.user.username, 'Ευρυδίκη Λ.');
+  for (const same of ['ευρυδικη λ.', 'ΕΥΡΥΔΊΚΗ Λ.', 'Eυρυδίκη Λ.']) assert.equal((await signup(same)).status, 409, same);
+  for (const bad of ['α', '..', 'α/β', '<b>', 'α'.repeat(31)]) assert.equal((await signup(bad)).status, 400, bad);
+  assert.equal((await client()('POST', '/api/login', { username: 'ευρυδικη λ.', password: 'mystikos-kodikos' })).status, 200);
+  assert.equal((await client()('GET', `/api/readers/${encodeURIComponent('Ευρυδίκη Λ.')}`)).reader.username, 'Ευρυδίκη Λ.');
 });
 
 test('διάβασμα, βαθμός, κριτική, ταξίδι στον χρόνο και αφαίρεση', async () => {
@@ -205,4 +215,17 @@ test('ο αλγόριθμος προτιμά συγγραφέα που άρεσ�
   assert.equal(pick.book.id, 2);
   assert.match(pick.reasons[1], /Έβαλες 9 στο «Α»/);
   assert.equal(recommend({ mine, candidates: [], fans: new Map() }), null);
+});
+
+test('στην τύχη: πάντα με εποχή, περιγραφή και ειλικρινή λόγο', async () => {
+  const call = await member('tychi');
+  for (let i = 0; i < 15; i += 1) {
+    const { book, reasons } = await call('GET', '/api/recommend?mode=random');
+    assert.ok(book.era && book.description, book.title);
+    assert.equal(reasons[0], 'Βγήκε στην τύχη.');
+    assert.match(reasons[1], /^Δεν έχεις πάει ακόμα/);
+  }
+  const book = { era: '1920', description: 'x', average: null };
+  assert.deepEqual(lucky({ candidates: [{ era: null, description: '' }, book], been: new Set(['1920']) }).reasons[1].slice(0, 14), 'Έχεις ξαναπάει');
+  assert.equal(lucky({ candidates: [] }), null);
 });

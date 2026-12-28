@@ -6,7 +6,7 @@ import { DEMO_READERS, DEMO_FOLLOWS, DEMO_CHAT } from '../data/demo-readers.js';
 import { importEditions, insertBook, workKey } from './catalog.js';
 import { PUBLISHERS } from '../data/publishers.js';
 import { ensureRoom } from './rooms.js';
-import { normalize, toLatin } from './text.js';
+import { normalize, toLatin, userKey } from './text.js';
 
 // Για όσα βρέθηκαν στο Open Library, κρατάμε και τα στοιχεία μιας πραγματικής έκδοσης (εκδότης, ISBN, εξώφυλλο).
 const EDITIONS = JSON.parse(readFileSync(new URL('../data/seed-editions.json', import.meta.url), 'utf8'));
@@ -36,14 +36,14 @@ export function seed(db, { demo = true } = {}) {
 function seedReaders(db, idByTitle) {
   const now = Date.now();
   const userIds = new Map();
-  const addUser = db.prepare(`INSERT INTO users (username, name, bio, city, hue, password, is_demo, search, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`);
+  const addUser = db.prepare(`INSERT INTO users (username, handle, name, bio, city, hue, password, is_demo, search, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`);
   const addMark = db.prepare(`INSERT INTO marks (user_id, book_id, status, rating, review, recommend, updated_at, read_at)
     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, CASE ?3 WHEN 'read' THEN ?7 END)`);
 
   DEMO_READERS.forEach((r, i) => {
     // Τυχαίος «κωδικός» που δεν είναι έγκυρο hash: κανείς δεν μπορεί να συνδεθεί ως δοκιμαστικός.
-    const { lastInsertRowid } = addUser.run(r.username, r.name, r.bio, r.city, r.hue, randomBytes(16).toString('hex'),
+    const { lastInsertRowid } = addUser.run(r.username, userKey(r.username), r.name, r.bio, r.city, r.hue, randomBytes(16).toString('hex'),
       `${normalize(`${r.name} ${r.username} ${r.city}`)} ${toLatin(`${r.name} ${r.city}`)}`, now - 90 * 24 * HOUR);
     userIds.set(r.username, lastInsertRowid);
     r.marks.forEach(([title, rating, review, recommend], j) => {
