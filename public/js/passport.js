@@ -80,13 +80,15 @@ function pagesOf({ reader, marks, isMe }) {
   return pages;
 }
 
-export const passport = (title) => html`<section class="passport" aria-roledescription="βιβλίο" aria-label="${title}" tabindex="0"><div class="booklet"></div>
+const edge = (step, name, path) => html`<button class="edge ${step < 0 ? 'prev' : 'next'}" type="button" data-turn="${step}" aria-label="${name}" title="${name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+export const passport = (title) => html`<section class="passport" aria-roledescription="βιβλίο" aria-label="${title}" tabindex="0"><div class="spread"><div class="booklet"></div>${edge(-1, 'Προηγούμενη σελίδα', 'M15 5l-7 7 7 7')}${edge(1, 'Επόμενη σελίδα', 'M9 5l7 7-7 7')}</div>
   <div class="turner"><button class="btn ghost small" type="button" data-turn="-1">Πίσω</button><span class="where" aria-live="polite"></span><button class="btn small" type="button" data-turn="1">Άνοιξέ το</button></div></section>`;
 
 /** Ζωντανεύει το διαβατήριο: κουμπιά, βελάκια, σύρσιμο με το δάχτυλο. Σε κινητό φαίνεται μία σελίδα τη φορά. */
 export function mountPassport(box, data) {
   const root = box.querySelector('.passport');
   if (!root) return () => {};
+  const spread = root.querySelector('.spread');
   const booklet = root.querySelector('.booklet');
   const pages = pagesOf(data);
   const narrow = matchMedia('(max-width: 760px)');
@@ -97,7 +99,7 @@ export function mountPassport(box, data) {
     const single = narrow.matches;
     // Στο κινητό κάθε σελίδα είναι ένα φύλλο, στον υπολογιστή κάθε φύλλο έχει δύο. Κρατάμε τη θέση μας όταν αλλάζει.
     const at = !leaves.length ? 0 : single ? Math.min(turned * 2, pages.length - 1) : Math.ceil(turned / 2);
-    booklet.classList.toggle('single', single);
+    spread.classList.toggle('single', single);
     booklet.innerHTML = single ? pages.map((p, i) => html`<div class="leaf">${face(p, i, 'recto')}${face(null, i, 'verso')}</div>`).join('')
       : chunk(pages, 2).map(([a, b], i) => html`<div class="leaf">${face(a, i * 2, 'recto')}${face(b, i * 2 + 1, 'verso')}</div>`).join('');
     leaves = [...booklet.children];
@@ -113,10 +115,12 @@ export function mountPassport(box, data) {
       leaf.querySelector('.recto').inert = i !== turned;
       leaf.querySelector('.verso').inert = i !== turned - 1;
     });
-    booklet.dataset.at = turned === 0 ? 'front' : !single && turned === last ? 'back' : 'open';
-    const [prev, next] = root.querySelectorAll('[data-turn]');
-    prev.disabled = turned === 0; next.disabled = turned === last;
-    next.textContent = turned === 0 ? 'Άνοιξέ το' : 'Επόμενη';
+    spread.dataset.at = turned === 0 ? 'front' : !single && turned === last ? 'back' : 'open';
+    const focused = document.activeElement;
+    for (const b of root.querySelectorAll('[data-turn]')) b.disabled = turned === (b.dataset.turn === '-1' ? 0 : last);
+    // Το κουμπί που πατήθηκε μπορεί να έσβησε: κρατάμε την εστίαση στο διαβατήριο, για να δουλεύουν τα βελάκια.
+    if (focused?.disabled && root.contains(focused)) root.focus({ preventScroll: true });
+    root.querySelector('.turner [data-turn="1"]').textContent = turned === 0 ? 'Άνοιξέ το' : 'Επόμενη';
     const shown = single ? [pages[turned]] : [pages[turned * 2 - 1], pages[turned * 2]].filter(Boolean);
     root.querySelector('.where').textContent = [...new Set(shown.map((p) => p.name))].join(' και ');
   }
