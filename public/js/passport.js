@@ -1,6 +1,6 @@
 // Το διαβατήριο του αναγνώστη: ανοίγει σαν βιβλίο και γεμίζει σφραγίδες.
 // Μεγάλη σφραγίδα για κάθε εποχή, μικρή για κάθε βιβλίο που διαβάστηκε.
-import { html, count } from './lib.js';
+import { html } from './lib.js';
 import { ERAS } from './eras.js';
 import { APP_NAME } from './config.js';
 import { avatar } from './parts.js';
@@ -67,8 +67,8 @@ function pagesOf({ reader, marks, isMe }) {
     { name: 'Εξώφυλλο', kind: 'front', body: html`<div class="gilt"><span>${APP_NAME}</span><svg viewBox="0 0 120 120" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.500" stroke-linejoin="round" stroke-linecap="round"><circle cx="60" cy="60" r="52"/><circle cx="60" cy="60" r="46" stroke-width="1"/><path d="M60 44c-9-7-19-8-29-6v38c10-2 20-1 29 6 9-7 19-8 29-6V38c-10-2-20-1-29 6zM60 44v38M38 48c5-1 10 0 15 3M38 57c5-1 10 0 15 3M82 48c-5-1-10 0-15 3M82 57c-5-1-10 0-15 3"/></g></svg><b>Διαβατήριο<br>αναγνώστη</b></div>` },
     { name: 'Στοιχεία', kind: 'identity', body: html`<h3>Στοιχεία κατόχου</h3><div class="holder"><span class="photo">${avatar(reader)}</span><dl>
         <div><dt>Όνομα</dt><dd>${reader.name}</dd></div>${reader.city && html`<div><dt>Πόλη</dt><dd>${reader.city}</dd></div>`}
-        <div><dt>Ημερομηνία έκδοσης</dt><dd>${day(reader.since)}</dd></div><div><dt>Ταξίδια</dt><dd>${count(read.length, 'βιβλίο', 'βιβλία')}</dd></div><div><dt>Εποχές</dt><dd>${done} από τις ${ERAS.length}</dd></div></dl></div>
-        <p class="wish">Ο κάτοχος μπορεί να ταξιδεύει ελεύθερα σε κάθε εποχή, αρκεί να ανοίξει ένα βιβλίο.</p><p class="machine" aria-hidden="true">${line}</p>` },
+        <div><dt>Ημερομηνία έκδοσης</dt><dd>${day(reader.since)}</dd></div><div><dt>Ταξίδια</dt><dd>${read.length}</dd></div><div><dt>Εποχές</dt><dd>${done} από τις ${ERAS.length}</dd></div></dl></div>
+        <p class="wish">Ο κάτοχος μπορεί να ταξιδεύει ελεύθερα σε κάθε εποχή, αρκεί να έχει διαβάσει ένα βιβλίο.</p><p class="machine" aria-hidden="true">${line}</p>` },
     ...chunk(ERAS, 5).map((eras) => ({ name: 'Εποχές', kind: 'eras', body: html`<h3>Εποχές</h3><ul>${eras.map((e) => html`<li><a href="/taxidi?epoxi=${e.id}" aria-label="${e.name}: ${visits[e.id] ? `σφραγίδα από ${day(visits[e.id])}` : 'χωρίς σφραγίδα ακόμα'}">${eraStamp(e, { at: visits[e.id] })}</a></li>`)}</ul>` })),
     ...(read.length ? chunk(read, 8) : [[]]).map((list, p) => ({ name: 'Ταξίδια', kind: 'trips', body: html`<h3>Ταξίδια</h3>${list.length ? html`<ul>${list.map((m, i) => html`<li>${bookStamp(m, p * 8 + i)}</li>`)}</ul>`
       : html`<p class="wish">${isMe ? 'Εδώ θα μπαίνει μια σφραγίδα για κάθε βιβλίο που διαβάζεις.' : 'Καμία σφραγίδα ακόμα.'}</p>${isMe && html`<a class="btn small" href="/vivlia">Βρες το πρώτο</a>`}`}` })),
