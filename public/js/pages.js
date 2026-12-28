@@ -1,6 +1,6 @@
 // Οι σελίδες. Κάθε συνάρτηση φέρνει δεδομένα και επιστρέφει τίτλο, HTML και (αν χρειάζεται) mount για τα κουμπιά της.
 import { html, api, toast, ago, count, decimal, query } from './lib.js';
-import { icon, cover, bookGrid, bookCard, avatar, demoTag, reviewCard, timeline, miniTimeline, centerTimeline, score, empty } from './parts.js';
+import { icon, cover, bookGrid, bookCard, avatar, demoTag, reviewCard, timeline, eraShelf, sprig, vase, miniTimeline, centerTimeline, score, empty } from './parts.js';
 import { ERAS, ERA_BY_ID } from './eras.js';
 import { APP_NAME } from './config.js';
 import { placesFor } from './places.js';
@@ -30,7 +30,7 @@ const eraOptions = (selected) => ERAS.map((e) => html`<option value="${e.id}" ${
 export async function home() {
   const [data, first] = await Promise.all([api('GET', '/home'), api('GET', '/suggestion')]);
   const done = Object.keys(state.visited).length;
-  const pick = (s) => s && html`<a class="hero-book" href="/vivlia/${s.id}">${cover(s, true)}<span>${state.me ? s.author : `Αυτό σε πάει ${ERA_BY_ID[s.era].to}`}</span></a>`;
+  const pick = (s) => s && html`<a class="hero-book" href="/vivlia/${s.id}">${cover(s, true)}<span class="shelf-tag">Σε πάει ${ERA_BY_ID[s.era].to}</span></a>`;
   const heading = (s) => !state.me ? html`Κάθε βιβλίο, <em>ένα ταξίδι στον χρόνο.</em>`
     : s ? html`Δεν έχεις πάει ακόμα <em>${ERA_BY_ID[s.era].to}.</em>` : html`Ταξίδεψες <em>σε όλες τις εποχές.</em>`;
   const lead = (s) => !state.me ? 'Σημείωσε τι διάβασες, βαθμολόγησέ το στα 10 και δες τη δεκαετία όπου διαδραματίζεται να χρωματίζεται στη γραμμή του χρόνου σου.'
@@ -42,8 +42,11 @@ export async function home() {
         <div class="hero-text"><h1 id="hero-title">${heading(first.suggestion)}</h1><p class="lead" id="hero-lead">${lead(first.suggestion)}</p>
           <p class="actions">${state.me ? html`<a class="btn" id="hero-link" href="${first.suggestion ? `/vivlia/${first.suggestion.id}` : '/taxidi'}">Δες το βιβλίο</a>${first.more && html`<button class="btn ghost" type="button" id="another">Άλλη εποχή</button>`}`
           : html`<a class="btn" href="/eggrafi">Ξεκίνα το ταξίδι</a><a class="btn ghost" href="/vivlia">Δες τα βιβλία</a>`}</p></div>
-        <div id="hero-pick">${pick(first.suggestion)}</div>
-        ${timeline({ visited: state.visited, link: toEra, label: state.me ? `Το ταξίδι μου: ${done} από τις ${TOTAL} εποχές` : 'Οι εποχές που μπορείς να επισκεφτείς', current: first.suggestion?.era })}
+        <div class="window" aria-hidden="true">${sprig}</div>
+        <div class="bookcase"><div id="hero-pick">${pick(first.suggestion)}</div>
+          ${eraShelf({ visited: state.me && state.visited, link: toEra, label: state.me ? `Το ταξίδι μου: ${done} από τις ${TOTAL} εποχές` : 'Οι εποχές που μπορείς να επισκεφτείς', current: first.suggestion?.era })}
+          ${vase}</div>
+        <p class="shelf-note">${!state.me ? 'Κάθε ράχη είναι μια εποχή. Διάλεξε πού θέλεις να ταξιδέψεις.' : done ? `Έχεις χρωματίσει ${done} από τις ${TOTAL} εποχές.` : 'Τα βιβλία που διαβάζεις χρωματίζουν τις εποχές στο ράφι σου.'}</p>
       </section>
       <section><div class="section-head"><h2>Διαβάζονται πιο πολύ</h2><a href="/vivlia">Όλα τα βιβλία</a></div>
         <ul class="shelf" tabindex="0" aria-label="Βιβλία που διαβάζονται πιο πολύ">${data.popular.map(bookCard)}</ul></section>
@@ -173,10 +176,10 @@ export async function book({ params }) {
         $('#stats').innerHTML = html`${x.average != null ? html`<p class="big">${decimal(x.average)}<small>στα 10</small></p>` : html`<p class="muted">Χωρίς βαθμό ακόμα</p>`}
           <div class="bars" role="img" aria-label="Πόσοι έδωσαν κάθε βαθμό: ${data.spread.map((n, i) => `${i + 1}: ${n}`).join(', ')}">${data.spread.map((n, i) => html`<span style="--h:${Math.round((n / max) * 100)}%"><i></i>${i + 1}</span>`)}</div>
           <ul class="tally"><li>${count(x.readers, 'αναγνώστης', 'αναγνώστες')}</li><li>${count(x.recommended, 'το προτείνει', 'το προτείνουν')}</li><li>${count(x.wanted, 'το θέλει', 'το θέλουν')}</li></ul>`;
-        const written = data.reviews.filter((r) => r.review);
-        const quiet = data.reviews.filter((r) => !r.review);
-        $('#reviews').innerHTML = html`${written.map((r) => reviewCard(r, { withBook: false, me: state.me }))}${!written.length && html`<li class="muted">Καμία κριτική ακόμα. Γράψε την πρώτη.</li>`}
-          ${quiet.length > 0 && html`<li class="quiet"><span>Το διάβασαν επίσης</span>${quiet.map((r) => html`<a class="person" href="/anagnostes/${r.username}">${avatar(r)}${r.name}${score(r.rating)}</a>`)}</li>`}`;
+        const written = data.reviews.filter((r) => r.review || r.rating);
+        const quiet = data.reviews.filter((r) => !r.review && !r.rating);
+        $('#reviews').innerHTML = html`${written.map((r) => reviewCard(r, { withBook: false, me: state.me }))}${!written.length && html`<li class="muted">Καμία κριτική ακόμα. Βάλε τα πρώτα αστέρια.</li>`}
+          ${quiet.length > 0 && html`<li class="quiet"><span>Το διάβασαν επίσης</span>${quiet.map((r) => html`<a class="person" href="/anagnostes/${r.username}">${avatar(r)}${r.name}</a>`)}</li>`}`;
         $('#sightings').innerHTML = html`${data.sightings.map((s) => html`<li><b>${s.place}</b>${s.city && html`, ${s.city}`}<span class="muted">${s.name}, ${ago(s.at)}${s.username === state.me?.username && html` <button class="linky" type="button" data-unsee="${s.id}">Διαγραφή</button>`}</span></li>`)}${!data.sightings.length && html`<li class="muted">Κανείς ακόμα. Αν το δεις κάπου, γράψ᾿ το για τους επόμενους.</li>`}`;
       };
       const refresh = async () => { data = await api('GET', `/books/${b.id}`); drawShared(); };
@@ -196,12 +199,14 @@ export async function book({ params }) {
         $('#mine').innerHTML = html`<div class="choices">
             <button class="btn ${read ? 'on' : 'ghost'}" type="button" data-status="read" aria-pressed="${String(read)}">${icon('check')} Το διάβασα</button>
             <button class="btn ${want ? 'on' : 'ghost'}" type="button" data-status="want" aria-pressed="${String(want)}">${icon(want ? 'check' : 'plus')} Στη λίστα μου</button></div>
-          ${read && html`<form id="review">
-            <fieldset class="stars"><legend>Ο βαθμός μου</legend><span class="row">${Array.from({ length: 10 }, (_, i) => html`<label title="${i + 1}"><input type="radio" name="rating" value="${i + 1}" ${mine.rating === i + 1 ? html`checked` : ''}>${icon('star', true)}<span class="sr">${i + 1} στα 10</span></label>`)}</span><output id="given">${mine.rating ? `${mine.rating}/10` : 'Διάλεξε'}</output></fieldset>
+          <form id="review">
+            <fieldset class="stars"><legend>Η κριτική μου</legend><span class="row">${Array.from({ length: 10 }, (_, i) => html`<label title="${i + 1}"><input type="radio" name="rating" value="${i + 1}" ${mine.rating === i + 1 ? html`checked` : ''}>${icon('star', true)}<span class="sr">${i + 1} στα 10</span></label>`)}</span><output id="given">${mine.rating ? `${mine.rating}/10` : 'Πάτα ένα αστέρι'}</output></fieldset>
+            ${read && html`
             <label class="check"><input type="checkbox" name="recommend" ${mine.recommend ? html`checked` : ''}> Το προτείνω σε άλλους</label>
-            <label>Η κριτική μου<textarea name="review" rows="4" maxlength="4000" placeholder="Τι σου έμεινε;">${mine.review}</textarea></label>
-            <div class="row-between"><label class="check"><input type="checkbox" name="spoiler" ${mine.spoiler ? html`checked` : ''}> Αποκαλύπτει την πλοκή</label><button class="btn" type="submit">Αποθήκευση κριτικής</button></div>
-          </form>`}`;
+            <details class="words" ${mine.review ? html`open` : ''}><summary>Γράψε και δυο λόγια, αν θέλεις</summary><div>
+            <label><span class="sr">Κείμενο κριτικής, προαιρετικό</span><textarea name="review" rows="4" maxlength="4000" placeholder="Τι σου έμεινε;">${mine.review}</textarea></label>
+            <div class="row-between"><label class="check"><input type="checkbox" name="spoiler" ${mine.spoiler ? html`checked` : ''}> Αποκαλύπτει την πλοκή</label><button class="btn" type="submit">Αποθήκευση κειμένου</button></div></div></details>`}
+          </form>`;
       };
 
       $('#mine').addEventListener('click', async (event) => {
@@ -222,15 +227,22 @@ export async function book({ params }) {
       $('#mine').addEventListener('change', async (event) => {
         const { name, value, checked } = event.target;
         if (name !== 'rating' && name !== 'recommend') return;
+        if (askLogin()) return;
+        const first = mine.status !== 'read';
         if (name === 'rating') $('#given').textContent = `${value}/10`;
-        try { await save(name === 'rating' ? { rating: Number(value) } : { recommend: checked ? 1 : 0 }); toast(name === 'rating' ? `Έβαλες ${value} στα 10.` : checked ? 'Το προτείνεις.' : 'Δεν το προτείνεις πια.'); } catch (error) { toast(error.message); drawMine(); }
+        try {
+          // Ένα αστέρι αρκεί: το βιβλίο μπαίνει μόνο του στα διαβασμένα.
+          const stamped = await save(name === 'rating' ? { status: 'read', rating: Number(value) } : { recommend: checked ? 1 : 0 });
+          if (first) { drawMine(); $('.stars input:checked')?.focus(); }
+          toast(stamped ? `Έβαλες ${value} στα 10 και ταξίδεψες ${ERA_BY_ID[data.book.era].to}!` : name === 'rating' ? `Έβαλες ${value} στα 10.` : checked ? 'Το προτείνεις.' : 'Δεν το προτείνεις πια.');
+        } catch (error) { toast(error.message); drawMine(); }
       });
       $('#mine').addEventListener('submit', async (event) => {
         event.preventDefault();
         const form = new FormData(event.target);
         const submit = event.target.querySelector('[type=submit]');
         submit.disabled = true;
-        try { await save({ review: form.get('review'), spoiler: form.get('spoiler') ? 1 : 0 }); toast(mine.review ? 'Η κριτική σου αποθηκεύτηκε.' : 'Αποθηκεύτηκε χωρίς κριτική.'); } catch (error) { toast(error.message); }
+        try { await save({ review: form.get('review'), spoiler: form.get('spoiler') ? 1 : 0 }); toast(mine.review ? 'Η κριτική σου αποθηκεύτηκε.' : 'Αποθηκεύτηκε χωρίς κείμενο.'); } catch (error) { toast(error.message); }
         submit.disabled = false;
       });
       onSubmit($('#era'), async (body) => { if (askLogin()) return; await api('POST', `/books/${b.id}/era`, body); toast('Μπήκε στο χρονοδιάγραμμα. Ευχαριστούμε!'); signedIn(await api('GET', '/me')); show({ keepScroll: true }); });
@@ -389,7 +401,7 @@ export async function reader({ params, query: search }) {
   const d = await api('GET', `/readers/${encodeURIComponent(params.username)}`);
   const r = d.reader;
   const read = d.marks.filter((m) => m.status === 'read'); const want = d.marks.filter((m) => m.status === 'want');
-  const picks = read.filter((m) => m.recommend); const reviews = read.filter((m) => m.review);
+  const picks = read.filter((m) => m.recommend); const reviews = read.filter((m) => m.review || m.rating);
   const rated = read.filter((m) => m.rating);
   const TABS = { diavasmena: ['Διαβασμένα', read], proteinei: [d.isMe ? 'Προτείνω' : 'Προτείνει', picks], kritikes: ['Κριτικές', reviews], lista: [d.isMe ? 'Η λίστα μου' : 'Η λίστα', want] };
   const tab = Object.hasOwn(TABS, search.get('tab')) ? search.get('tab') : 'diavasmena';

@@ -34,15 +34,18 @@ const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('
 export const avatar = (p) => html`<span class="avatar hue-${p.hue}" aria-hidden="true">${initials(p.name)}</span>`;
 export const demoTag = (p) => p.demo ? html`<span class="demo">δοκιμαστικό προφίλ</span>` : '';
 
+/** Κριτική μόνο με αστέρια: δείχνουμε και τα δέκα, για να φαίνεται ο βαθμός χωρίς κείμενο. */
+const starRow = (n) => n != null && html`<span class="star-row" role="img" aria-label="${n} στα 10">${Array.from({ length: 10 }, (_, i) => html`<span class="${i < n ? 'lit' : ''}">${icon('star', true)}</span>`)}<b>${n}</b></span>`;
+
 export function reviewCard(r, { withBook = true, me } = {}) {
   const verb = r.status === 'want' ? 'θέλει να διαβάσει' : r.recommend ? 'προτείνει' : 'διάβασε';
   return html`<li class="review">
     ${withBook && html`<a class="mini" href="/vivlia/${r.id}" tabindex="-1" aria-hidden="true">${cover(r)}</a>`}
     <div>
       <p class="who"><a class="person" href="/anagnostes/${r.username}">${avatar(r)}<b>${r.name}</b></a> ${withBook ? html`${verb} <a class="work" href="/vivlia/${r.id}">${r.title}</a>` : r.recommend ? html`<span class="rec">${icon('thumb')} Το προτείνει</span>` : ''}</p>
-      <p class="meta">${score(r.rating)}<time>${ago(r.at)}</time>${demoTag(r)}</p>
+      <p class="meta">${r.review ? score(r.rating) : starRow(r.rating)}<time>${ago(r.at)}</time>${demoTag(r)}</p>
       ${r.review && (r.spoiler ? html`<details class="spoiler"><summary>Αποκαλύπτει την πλοκή. Δείξε την κριτική</summary><p class="text">${r.review}</p></details>` : html`<p class="text">${r.review}</p>`)}
-      ${r.review && html`<button class="like" type="button" data-like="${r.markId}" aria-pressed="${r.liked ? 'true' : 'false'}" ${me && me.username === r.username ? html`disabled` : ''}>${icon('heart')}<span>${r.likes}</span><span class="sr"> άτομα ξεχώρισαν αυτή την κριτική</span></button>`}
+      ${(r.review || r.rating) && html`<button class="like" type="button" data-like="${r.markId}" aria-pressed="${r.liked ? 'true' : 'false'}" ${me && me.username === r.username ? html`disabled` : ''}>${icon('heart')}<span>${r.likes}</span><span class="sr"> άτομα ξεχώρισαν αυτή την κριτική</span></button>`}
     </div></li>`;
 }
 
@@ -58,6 +61,20 @@ export function timeline({ visited = {}, link, current, label }) {
       aria-label="${e.name}: ${n ? `${n} ${n === 1 ? 'διαβασμένο βιβλίο' : 'διαβασμένα βιβλία'}` : 'κανένα διαβασμένο ακόμα'}"><span class="fill">${n > 0 && n}</span><span class="tick">${e.short}</span></a></li>`;
   })}</ol></div>`;
 }
+/** Το ράφι της αρχικής: κάθε εποχή είναι μια ράχη που χρωματίζεται όταν διαβάσεις βιβλίο της. Χωρίς visited φαίνονται όλες χρωματιστές. */
+const HEIGHTS = [88, 74, 95, 81, 100, 70, 86, 93, 77, 98, 83, 72, 91, 80, 96, 75, 89, 82, 94];
+export function eraShelf({ visited, link, current, label }) {
+  return html`<div class="timeline-scroll"><ol class="spines" aria-label="${label}">${ERAS.map((e, i) => {
+    const n = visited ? visited[e.id] ?? 0 : 0;
+    return html`<li style="--tall:${HEIGHTS[i]}%"><a href="${link(e.id)}" class="seg spine hue-${(i * 5 + 2) % HUES} ${visited && !n ? 'blank' : ''}" title="${e.name}" ${e.id === current ? html`aria-current="true"` : ''}
+      aria-label="${e.name}${visited ? `: ${n ? `${n} ${n === 1 ? 'διαβασμένο βιβλίο' : 'διαβασμένα βιβλία'}` : 'κανένα διαβασμένο ακόμα'}` : ''}"><span>${e.short}</span>${n > 0 && html`<b>${n}</b>`}</a></li>`;
+  })}</ol></div>`;
+}
+const STEMS = html`<path d="M60 190C58 140 50 90 34 40M60 190C62 130 66 80 62 14M60 190C64 140 80 90 98 46" fill="none" stroke="currentColor" stroke-width="2"/>${[
+  [34, 40, -20], [38, 54, 40], [30, 60, -65], [45, 78, 45], [38, 88, -60], [50, 108, 45], [62, 14, 0], [68, 34, 40], [57, 40, -40], [69, 60, 42], [58, 68, -42], [68, 90, 42], [57, 98, -42], [98, 46, 25], [84, 56, -35], [94, 70, 60], [76, 82, -30], [84, 98, 60]]
+  .map(([x, y, a]) => html`<ellipse cx="${x}" cy="${y}" rx="4.6" ry="11" fill="currentColor" transform="rotate(${a} ${x} ${y})"/>`)}`;
+export const sprig = html`<svg viewBox="0 0 120 190" aria-hidden="true">${STEMS}</svg>`;
+export const vase = html`<svg class="vase" viewBox="0 0 120 280" aria-hidden="true"><g color="#9a6a2c">${STEMS}</g><path d="M50 172h20c-1 16 2 22 12 34 13 16 13 46-2 74H40c-15-28-15-58-2-74 10-12 13-18 12-34z" fill="#b5573a"/><path d="M50 172h8c-1 20-3 26-12 38-11 15-12 42-2 70h-4c-15-28-15-58-2-74 10-12 13-18 12-34z" fill="#fff" opacity=".16"/><path d="M31 226c18 6 40 6 58 0" fill="none" stroke="#f3dcb8" stroke-width="2.5"/></svg>`;
 /** Μικρή εκδοχή χωρίς κουμπιά, για τις κάρτες αναγνωστών. */
 export const miniTimeline = (visited) => html`<span class="mini-timeline" role="img" aria-label="Έχει ταξιδέψει σε ${Object.keys(visited).length} από τις ${ERAS.length} εποχές">${ERAS.map((e) => html`<i class="s${strength(visited[e.id] ?? 0)}"></i>`)}</span>`;
 /** Σε κινητό η μπάρα κυλά: τη φέρνουμε στη στάση που ενδιαφέρει. */

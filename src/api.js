@@ -114,7 +114,7 @@ export function createApi({ db, openLibrary }) {
       return {
         popular: all(`SELECT ${BOOK}, ${STATS} FROM books b WHERE EXISTS (SELECT 1 FROM marks m WHERE m.book_id = b.id)
           ORDER BY readers + (b.cover IS NOT NULL) DESC, average DESC, b.id LIMIT 12`),
-        reviews: activity("m.review <> ''", [], ctx.user, 6),
+        reviews: activity("(m.review <> '' OR m.rating IS NOT NULL)", [], ctx.user, 6),
         eras: Object.fromEntries(all('SELECT era, COUNT(DISTINCT work) AS n FROM books WHERE era IS NOT NULL GROUP BY era').map((r) => [r.era, r.n])),
       };
     },
