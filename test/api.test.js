@@ -166,3 +166,17 @@ test('σελίδες, άγνωστα αρχεία και άγνωστα βιβλ
   assert.equal((await fetch(`${base}/%2e%2e%2fpackage.json`)).headers.get('content-type').includes('json'), false);
   assert.equal((await client()('GET', '/api/books/999999')).status, 404);
 });
+
+test('η σφραγίδα κρατά την ημερομηνία που διαβάστηκε το βιβλίο', async () => {
+  const call = await member('ioanna');
+  const [book] = await find(call, 'μεγαλη χιμαιρα');
+  const stamp = async () => (await call('GET', '/api/readers/ioanna')).marks[0].readAt;
+  await call('PUT', `/api/books/${book.id}/mark`, { status: 'want' });
+  assert.equal(await stamp(), null);
+  await call('PUT', `/api/books/${book.id}/mark`, { status: 'read', rating: 7 });
+  const first = await stamp();
+  assert.ok(first > 0);
+  await new Promise((done) => setTimeout(done, 5));
+  await call('PUT', `/api/books/${book.id}/mark`, { status: 'read', rating: 9 });
+  assert.equal(await stamp(), first);
+});

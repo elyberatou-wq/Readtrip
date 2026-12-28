@@ -38,8 +38,8 @@ function seedReaders(db, idByTitle) {
   const userIds = new Map();
   const addUser = db.prepare(`INSERT INTO users (username, name, bio, city, hue, password, is_demo, search, created_at)
     VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`);
-  const addMark = db.prepare(`INSERT INTO marks (user_id, book_id, status, rating, review, recommend, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)`);
+  const addMark = db.prepare(`INSERT INTO marks (user_id, book_id, status, rating, review, recommend, updated_at, read_at)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, CASE ?3 WHEN 'read' THEN ?7 END)`);
 
   DEMO_READERS.forEach((r, i) => {
     // Τυχαίος «κωδικός» που δεν είναι έγκυρο hash: κανείς δεν μπορεί να συνδεθεί ως δοκιμαστικός.

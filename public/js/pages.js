@@ -4,6 +4,7 @@ import { icon, cover, bookGrid, bookCard, avatar, demoTag, reviewCard, timeline,
 import { ERAS, ERA_BY_ID } from './eras.js';
 import { APP_NAME } from './config.js';
 import { placesFor } from './places.js';
+import { passport, mountPassport, eraStamp, stampHit } from './passport.js';
 import { state, go, show, signedIn, askLogin } from './app.js';
 
 const TOTAL = ERAS.length;
@@ -27,48 +28,39 @@ function onSubmit(form, fn) {
 const eraOptions = (selected) => ERAS.map((e) => html`<option value="${e.id}" ${e.id === selected ? html`selected` : ''}>${e.name}</option>`);
 
 /* ---------- Αρχική ---------- */
+const booklet = html`<a class="booklet-closed" href="/taxidi" aria-label="Το διαβατήριό μου"><i>${APP_NAME}</i><b>Διαβατήριο<br>αναγνώστη</b></a>`;
+
 export async function home() {
-  const [data, first] = await Promise.all([api('GET', '/home'), api('GET', '/suggestion')]);
+  const data = await api('GET', '/home');
   const done = Object.keys(state.visited).length;
-  const pick = (s) => s && html`<a class="hero-book" href="/vivlia/${s.id}">${cover(s, true)}<span class="shelf-tag">Σε πάει ${ERA_BY_ID[s.era].to}</span></a>`;
-  const heading = (s) => !state.me ? html`Κάθε βιβλίο, <em>ένα ταξίδι στον χρόνο.</em>`
-    : s ? html`Δεν έχεις πάει ακόμα <em>${ERA_BY_ID[s.era].to}.</em>` : html`Ταξίδεψες <em>σε όλες τις εποχές.</em>`;
-  const lead = (s) => !state.me ? 'Σημείωσε τι διάβασες, βαθμολόγησέ το στα 10 και δες τη δεκαετία όπου διαδραματίζεται να χρωματίζεται στη γραμμή του χρόνου σου.'
-    : s ? html`Σε πάει το <b>${s.title}</b>. ${s.description}` : 'Τώρα πρότεινε ένα ταξίδι στους υπόλοιπους.';
   return {
     className: 'home',
     body: html`
       <section class="hero">
-        <div class="hero-text"><h1 id="hero-title">${heading(first.suggestion)}</h1><p class="lead" id="hero-lead">${lead(first.suggestion)}</p>
-          <p class="actions">${state.me ? html`<a class="btn" id="hero-link" href="${first.suggestion ? `/vivlia/${first.suggestion.id}` : '/taxidi'}">Δες το βιβλίο</a>${first.more && html`<button class="btn ghost" type="button" id="another">Άλλη εποχή</button>`}`
-          : html`<a class="btn" href="/eggrafi">Ξεκίνα το ταξίδι</a><a class="btn ghost" href="/vivlia">Δες τα βιβλία</a>`}</p></div>
+        <div class="hero-text"><h1>Πού θέλεις να <em>ταξιδέψεις σήμερα;</em></h1>
+          <p class="lead">Κάθε βιβλίο είναι ένα ταξίδι στον χρόνο. Διάλεξε μια εποχή από το ράφι και ανακάλυψε τις ιστορίες της.</p>
+          <p class="actions"><button class="btn" type="button" id="surprise">Πήγαινέ με κάπου</button>${state.me ? html`<a class="btn ghost" href="/vivlia">Δες όλα τα βιβλία</a>` : html`<a class="btn ghost" href="/eggrafi">Φτιάξε λογαριασμό</a>`}</p></div>
         <div class="window" aria-hidden="true">${sprig}</div>
-        <div class="bookcase"><div id="hero-pick">${pick(first.suggestion)}</div>
-          ${eraShelf({ visited: state.me && state.visited, link: toEra, label: state.me ? `Το ταξίδι μου: ${done} από τις ${TOTAL} εποχές` : 'Οι εποχές που μπορείς να επισκεφτείς', current: first.suggestion?.era })}
+        <div class="bookcase">${booklet}
+          ${eraShelf({ visited: state.me && state.visited, link: toEra, label: state.me ? `Το ταξίδι μου: ${done} από τις ${TOTAL} εποχές` : 'Οι εποχές που μπορείς να επισκεφτείς' })}
           ${vase}</div>
-        <p class="shelf-note">${!state.me ? 'Κάθε ράχη είναι μια εποχή. Διάλεξε πού θέλεις να ταξιδέψεις.' : done ? `Έχεις χρωματίσει ${done} από τις ${TOTAL} εποχές.` : 'Τα βιβλία που διαβάζεις χρωματίζουν τις εποχές στο ράφι σου.'}</p>
+        <p class="shelf-note">${!state.me ? 'Κάθε ράχη είναι μια εποχή. Πάτα μία για να δεις τα βιβλία της.' : done ? `Έχεις χρωματίσει ${done} από τις ${TOTAL} εποχές.` : 'Τα βιβλία που διαβάζεις χρωματίζουν τις εποχές στο ράφι σου.'}</p>
       </section>
+      <section class="stamps">
+        <div><h2>Κάθε εποχή, μια σφραγίδα</h2><p class="lead">Το διαβατήριό σου γεμίζει με μια μεγάλη σφραγίδα για κάθε εποχή και μια μικρή για κάθε βιβλίο που διαβάζεις.</p>
+          <p class="actions"><a class="btn" href="${state.me ? '/taxidi' : '/eggrafi'}">${state.me ? 'Άνοιξε το διαβατήριο' : 'Βγάλε διαβατήριο'}</a></p></div>
+        <div class="stamp-spill" aria-hidden="true">${(state.me && done ? ERAS.filter((e) => state.visited[e.id]).slice(-4) : ['ancient', '1920', '1960', 'future'].map((id) => ERA_BY_ID[id])).map((e) => eraStamp(e, { sample: true }))}</div></section>
       <section><div class="section-head"><h2>Διαβάζονται πιο πολύ</h2><a href="/vivlia">Όλα τα βιβλία</a></div>
         <ul class="shelf" tabindex="0" aria-label="Βιβλία που διαβάζονται πιο πολύ">${data.popular.map(bookCard)}</ul></section>
       <section><div class="section-head"><h2>Τελευταίες κριτικές</h2><a href="/anagnostes">Βρες αναγνώστες</a></div>
         <ul class="reviews two">${data.reviews.map((r) => reviewCard(r, { me: state.me }))}</ul></section>`,
     mount(box) {
       centerTimeline(box);
-      let skip = 0;
-      button(box, '#another', async (el) => {
-        el.disabled = true;
-        try {
-          const { suggestion: s } = await api('GET', `/suggestion?skip=${skip += 1}`);
-          if (s) {
-            box.querySelector('#hero-title').innerHTML = heading(s);
-            box.querySelector('#hero-lead').innerHTML = html`${lead(s)}`;
-            box.querySelector('#hero-pick').innerHTML = pick(s);
-            box.querySelector('#hero-link').href = `/vivlia/${s.id}`;
-            box.querySelectorAll('.seg').forEach((seg, i) => (ERAS[i].id === s.era ? seg.setAttribute('aria-current', 'true') : seg.removeAttribute('aria-current')));
-            centerTimeline(box);
-          }
-        } catch (error) { toast(error.message); }
-        el.disabled = false;
+      // Μια τυχαία εποχή, κατά προτίμηση από αυτές που δεν έχει επισκεφτεί ακόμα.
+      button(box, '#surprise', () => {
+        const fresh = ERAS.filter((e) => data.eras[e.id] && !state.visited[e.id]);
+        const from = fresh.length ? fresh : ERAS.filter((e) => data.eras[e.id]);
+        go(toEra(from[Math.floor(Math.random() * from.length)].id));
       });
     },
   };
@@ -137,18 +129,17 @@ export async function book({ params }) {
     title: b.title, className: 'book-page',
     body: html`
       <article class="book">
-        <div class="side">${cover(b, true)}${!b.cover && html`<p class="muted tiny">Δεν βρέθηκε το πραγματικό εξώφυλλο, γι᾿ αυτό βλέπεις ένα σχεδιασμένο.</p>`}</div>
+        <div class="sheet left"><div class="side">${cover(b, true)}${!b.cover && html`<p class="muted tiny">Δεν βρέθηκε το πραγματικό εξώφυλλο, γι᾿ αυτό βλέπεις ένα σχεδιασμένο.</p>`}</div>
         <div class="main">
-          <h1>${b.title}</h1>
-          <p class="author"><a href="/vivlia?${query({ q: b.author })}">${b.author}</a></p>
+          <div class="head"><h1>${b.title}</h1><p class="author"><a href="/vivlia?${query({ q: b.author })}">${b.author}</a></p></div>
           ${b.description && html`<p class="lead">${b.description}</p>`}
           <dl class="facts">
             ${fact('Εκδότης', b.publisher || 'Δεν έχει συμπληρωθεί')}${fact('Χρονολογία έκδοσης', b.editionYear)}${fact('ISBN', b.isbn)}${fact('Πρώτη έκδοση του έργου', b.firstYear)}${fact('Είδος', b.genre)}
             ${fact('Διαδραματίζεται', (b.era || b.place) && html`${b.era && html`<a href="${toEra(b.era)}">${ERA_BY_ID[b.era].name}</a>`}${b.era && b.place && ', '}${b.place}`)}
           </dl>
-          <section class="panel" id="mine" aria-label="Η δική μου ανάγνωση"></section>
-        </div>
-        <aside class="stats" id="stats"></aside>
+        </div></div>
+        <div class="sheet right"><section id="mine" aria-label="Η δική μου ανάγνωση"></section>
+        <aside class="stats" id="stats"></aside></div>
       </article>
       ${!b.era && html`<section class="missing"><p><b>Σε ποια εποχή σε ταξιδεύει;</b> Μετράει πότε γίνεται η ιστορία, όχι πότε γράφτηκε. Αν δεν έχει εποχή, όπως πολλά ποιήματα και δοκίμια, άφησέ το κενό.</p>
         <form id="era" class="inline"><label class="sr" for="pr">Εποχή</label><select id="pr" name="era" required><option value="">Διάλεξε εποχή</option>${eraOptions()}</select><button class="btn ghost" type="submit">Αποθήκευση</button></form></section>`}
@@ -220,7 +211,8 @@ export async function book({ params }) {
           drawMine();
           $(`[data-status=${el.dataset.status}]`).focus();
           const undo = previous.status === 'read' ? async () => { try { await save(previous); drawMine(); } catch (error) { toast(error.message); } } : null;
-          toast(stamped ? `Μόλις ταξίδεψες ${ERA_BY_ID[data.book.era].to}!` : status === 'read' ? 'Μπήκε στα διαβασμένα σου.' : status === 'want' ? 'Μπήκε στη λίστα σου.' : 'Αφαιρέθηκε.', undo);
+          if (stamped) stampHit(ERA_BY_ID[data.book.era]);
+          toast(stamped ? `Νέα σφραγίδα: ταξίδεψες ${ERA_BY_ID[data.book.era].to}!` : status === 'read' ? 'Μπήκε στα διαβασμένα σου.' : status === 'want' ? 'Μπήκε στη λίστα σου.' : 'Αφαιρέθηκε.', undo);
         } catch (error) { toast(error.message); el.disabled = false; }
       });
       // Ο βαθμός και η πρόταση αποθηκεύονται αμέσως, χωρίς να πειράζουν το κείμενο που γράφεται.
@@ -234,6 +226,7 @@ export async function book({ params }) {
           // Ένα αστέρι αρκεί: το βιβλίο μπαίνει μόνο του στα διαβασμένα.
           const stamped = await save(name === 'rating' ? { status: 'read', rating: Number(value) } : { recommend: checked ? 1 : 0 });
           if (first) { drawMine(); $('.stars input:checked')?.focus(); }
+          if (stamped) stampHit(ERA_BY_ID[data.book.era]);
           toast(stamped ? `Έβαλες ${value} στα 10 και ταξίδεψες ${ERA_BY_ID[data.book.era].to}!` : name === 'rating' ? `Έβαλες ${value} στα 10.` : checked ? 'Το προτείνεις.' : 'Δεν το προτείνεις πια.');
         } catch (error) { toast(error.message); drawMine(); }
       });
@@ -268,7 +261,7 @@ export async function journey({ query: params }) {
   const [mine, shelf, hint] = await Promise.all([
     state.me ? api('GET', `/readers/${state.me.username}`) : { marks: [] },
     era ? api('GET', `/books?${query({ era: era.id })}`) : { books: [] },
-    api('GET', `/suggestion?${query({ era: era?.id })}`),
+    era ? api('GET', `/suggestion?${query({ era: era.id })}`) : {},
   ]);
   const read = mine.marks.filter((m) => m.status === 'read' && m.era && (!era || m.era === era.id)).map((m) => ({ ...m, average: m.rating }));
   const rest = shelf.books.filter((b) => !read.some((m) => m.id === b.id));
@@ -280,12 +273,13 @@ export async function journey({ query: params }) {
       ${!era && html`<p class="lead">${state.me ? `Έχεις ταξιδέψει σε ${done} από τις ${TOTAL} εποχές. Πάτα μια στάση για να δεις τα βιβλία της.` : 'Κάθε βιβλίο χρωματίζει την εποχή όπου διαδραματίζεται η ιστορία του. Πάτα μια στάση για να δεις τα βιβλία της.'}</p>`}
       ${timeline({ visited: state.visited, link: toEra, current: era?.id, label: 'Το ταξίδι μου στον χρόνο' })}
       <p class="legend"><span><i class="s0" style="background:#e8d3b1"></i>Δεν πήγα ακόμα</span><span><i style="background:#f1bd62"></i>1 βιβλίο</span><span><i style="background:#e89f3c"></i>2</span><span><i style="background:#dc7f33"></i>3</span><span><i style="background:#cb6233"></i>4 και πάνω</span></p>
-      ${read.length > 0 && html`<section><h2>${era ? 'Διάβασα από εδώ' : 'Οι στάσεις μου'}</h2>${bookGrid(read)}</section>`}
+      ${!era && mine.reader && passport('Το διαβατήριό μου')}
+      ${era && read.length > 0 && html`<section><h2>Διάβασα από εδώ</h2>${bookGrid(read)}</section>`}
       ${pick}
-      ${rest.length > 0 && html`<section><h2>${read.length ? 'Κι άλλα από εδώ' : 'Βιβλία από εδώ'}</h2>${bookGrid(rest)}</section>`}
+      ${rest.length > 0 && html`<section><h2>${era && read.length ? 'Κι άλλα από εδώ' : 'Βιβλία από εδώ'}</h2>${bookGrid(rest)}</section>`}
       ${era && !shelf.books.length && empty('Κανένα βιβλίο σε αυτή τη στάση ακόμα', 'Ξέρεις κάποιο που διαδραματίζεται τότε; Πρόσθεσε το πρώτο.', html`<a class="btn" href="/prosthiki">Πρόσθεσε βιβλίο</a>`)}
       ${!state.me && html`<aside class="missing"><p>Με λογαριασμό, κάθε εποχή που διαβάζεις χρωματίζεται.</p><a class="btn" href="/eggrafi">Φτιάξε λογαριασμό</a></aside>`}`,
-    mount(box) { centerTimeline(box); },
+    mount(box) { centerTimeline(box); return era || !mine.reader ? null : mountPassport(box, mine); },
   };
 }
 
@@ -403,7 +397,7 @@ export async function reader({ params, query: search }) {
   const read = d.marks.filter((m) => m.status === 'read'); const want = d.marks.filter((m) => m.status === 'want');
   const picks = read.filter((m) => m.recommend); const reviews = read.filter((m) => m.review || m.rating);
   const rated = read.filter((m) => m.rating);
-  const TABS = { diavasmena: ['Διαβασμένα', read], proteinei: [d.isMe ? 'Προτείνω' : 'Προτείνει', picks], kritikes: ['Κριτικές', reviews], lista: [d.isMe ? 'Η λίστα μου' : 'Η λίστα', want] };
+  const TABS = { diavasmena: ['Διαβασμένα', read], proteinei: [d.isMe ? 'Προτείνω' : 'Προτείνει', picks], kritikes: ['Κριτικές', reviews], lista: [d.isMe ? 'Η λίστα μου' : 'Η λίστα', want], diavatirio: ['Διαβατήριο', read] };
   const tab = Object.hasOwn(TABS, search.get('tab')) ? search.get('tab') : 'diavasmena';
   const [, items] = TABS[tab];
   const own = (m) => ({ ...m, average: m.rating });
@@ -420,11 +414,13 @@ export async function reader({ params, query: search }) {
       </header>
       <nav class="switch" aria-label="Ενότητες προφίλ">${Object.entries(TABS).map(([id, [name, list]]) => html`<a href="/anagnostes/${r.username}?tab=${id}" ${id === tab ? html`aria-current="page"` : ''}>${name} <span>${list.length}</span></a>`)}</nav>
       ${!items.length ? empty(d.isMe ? 'Τίποτα εδώ ακόμα' : 'Δεν υπάρχει κάτι εδώ ακόμα', d.isMe ? 'Βρες ένα βιβλίο που έχεις διαβάσει και σημείωσέ το.' : 'Ρίξε μια ματιά στις άλλες ενότητες.', d.isMe && html`<a class="btn" href="/vivlia">Βρες βιβλίο</a>`)
-        : tab === 'kritikes' ? html`<ul class="reviews two">${items.map((m) => reviewCard(m, { me: state.me }))}</ul>` : bookGrid(items.map(own))}`,
+        : tab === 'diavatirio' ? passport(`Διαβατήριο: ${r.name}`) : tab === 'kritikes' ? html`<ul class="reviews two">${items.map((m) => reviewCard(m, { me: state.me }))}</ul>` : bookGrid(items.map(own))}`,
     mount(box) {
+      const close = mountPassport(box, d);
       centerTimeline(box);
       mountFollow(box, () => show({ keepScroll: true }));
       button(box, '#logout', async () => { try { await api('POST', '/logout'); signedIn({ user: null, visited: {} }); toast('Αποσυνδέθηκες.'); go('/'); } catch (error) { toast(error.message); } });
+      return close;
     },
   };
 }
