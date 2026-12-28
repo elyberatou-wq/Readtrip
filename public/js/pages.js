@@ -416,7 +416,7 @@ export async function reader({ params, query: search }) {
           <p class="tags">${matchTag(d.match)}</p>
           <p class="actions">${d.isMe ? html`<a class="btn ghost small" href="/rythmiseis">Επεξεργασία προφίλ</a><button class="btn ghost small" type="button" id="logout">Αποσύνδεση</button>` : followButton(r.username, d.iFollow)}</p>
           <div class="numbers"><span><b>${read.length}</b> ${read.length === 1 ? 'βιβλίο' : 'βιβλία'}</span><span><b>${rated.length ? decimal(rated.reduce((s, m) => s + m.rating, 0) / rated.length) : '–'}</b> μέσος βαθμός</span><span><b>${Object.keys(d.visited).length}/${TOTAL}</b> εποχές</span></div>
-          <div class="follow-lists">${people(count(d.followers.length, 'ακόλουθος', 'ακόλουθοι'), d.followers)}${people(`${d.isMe ? 'Ακολουθείς' : 'Ακολουθεί'} ${d.following.length}`, d.following)}</div></div>
+          <div class="follow-lists">${people(count(d.followers.length, 'ακόλουθος', 'ακόλουθοι'), d.followers)}${people(`${d.following.length} ${d.isMe ? 'ακολουθείς' : 'ακολουθεί'}`, d.following)}</div></div>
         ${timeline({ visited: d.visited, link: d.isMe ? toEra : (id) => `/vivlia?era=${id}`, label: `Το ταξίδι στον χρόνο: ${r.name}` })}
       </header>
       <nav class="switch" aria-label="Ενότητες προφίλ">${Object.entries(TABS).map(([id, [name, list]]) => html`<a href="/anagnostes/${r.username}?tab=${id}" ${id === tab ? html`aria-current="page"` : ''}>${name} <span>${list.length}</span></a>`)}</nav>
