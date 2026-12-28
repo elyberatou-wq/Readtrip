@@ -189,9 +189,8 @@ section { display: grid; gap: 1.2rem; align-content: start; min-width: 0; }
 @media (hover: hover) { .stars .row:hover label, .stars .row:hover:not(:has(input:checked)) label { color: var(--sun); } .stars .row label:hover ~ label, .stars .row:hover:not(:has(input:checked)) label:hover ~ label { color: #dcc4a0; } }
 .stats { display: grid; gap: .8rem; } .big { font: 400 3rem/1 var(--serif); } .big small { font: 400 1rem var(--sans); color: var(--muted); margin-left: .4rem; }
 .bars { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; height: 90px; } .bars span { display: flex; flex-direction: column; justify-content: end; text-align: center; font-size: .72rem; color: var(--muted); height: 100%; } .bars i { display: block; height: calc(var(--h) * .75); min-height: 2px; background: var(--brand); border-radius: 2px 2px 0 0; } .tally { font-size: .94rem; }
-/* Κάτω από το ανοιχτό βιβλίο, όσο πιο κοντά γίνεται */
-.page.book-page { padding-top: 1.1rem; gap: 1.2rem; } .book-page .sheet { padding-block: 1.9rem 2rem; gap: 1.1rem; }
-.to-find { grid-template-columns: auto minmax(0, 1fr); gap: .5rem 1.4rem; align-items: center; } .to-find h2 { font-size: 1.45rem; } .to-find .tiny { grid-column: 2; } .to-find .links { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .6rem; } .to-find .links a { height: 100%; align-content: center; padding: .5rem .8rem; border: 1.5px solid #c9a77a; border-radius: var(--r); background: var(--card); line-height: 1.3; }
+/* Η στήλη «Πού θα το βρω» ανεβαίνει λίγο, δίπλα στο «Μίλα γι᾿ αυτό», για να είναι πιο κοντά στο βιβλίο */
+@media (min-width: 1001px) { .talk { padding-right: 390px; } .talk + .columns .find-it { margin-top: -66px; } }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 3rem; } .links a { display: grid; grid-template-columns: 1fr auto; padding: .65rem .2rem; border-bottom: 1px solid var(--line); text-decoration: none; } .links a:hover { background: var(--brand-soft); } .links span { grid-column: 1; font-size: .88rem; color: var(--muted); } .links .icon { grid-area: 1 / 2 / 3; align-self: center; }
 .sightings { display: grid; gap: .7rem; } .sightings span { display: block; font-size: .88rem; }
 .missing { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; align-items: center; border: 1.5px dashed #b99873; border-radius: var(--r); padding: 1rem 1.2rem; }
@@ -208,7 +207,6 @@ section { display: grid; gap: 1.2rem; align-content: start; min-width: 0; }
 .toast { position: fixed; left: 50%; bottom: 1.5rem; translate: -50% 1rem; opacity: 0; pointer-events: none; background: var(--ink); color: var(--card); padding: .75rem 1.2rem; border-radius: var(--r); display: flex; gap: 1rem; transition: opacity .2s, translate .2s; z-index: 30; width: max-content; max-width: calc(100% - 2rem); } .toast.on { opacity: 1; translate: -50% 0; pointer-events: auto; } .toast button { border: 0; background: none; color: var(--sun); font-weight: 650; cursor: pointer; padding: 0; }
 
 @media (max-width: 960px) {
-  .to-find { grid-template-columns: minmax(0, 1fr); } .to-find .tiny { grid-column: 1; } .to-find .links { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
   .sheet { padding: 1.8rem 1.5rem 2rem; } .columns, .room { grid-template-columns: minmax(0, 1fr); gap: 2rem; } .find { flex-basis: 200px; } .top nav a { padding: .5rem .45rem; } .stamps { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {

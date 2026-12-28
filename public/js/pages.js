@@ -146,18 +146,17 @@ export async function book({ params }) {
         <div class="sheet right"><section id="mine" aria-label="Η δική μου ανάγνωση"></section>
         <aside class="stats" id="stats"></aside></div>
       </article>
-      <section class="to-find"><h2>Πού θα το βρω</h2>
-          <ul class="links">${placesFor(b).map((p) => html`<li><a href="${p.url}" target="_blank" rel="noopener" ${p.copy && html`data-copy="${p.copy}"`}><b>${p.name}</b><span>${p.note}</span>${icon('out')}</a></li>`)}</ul>
-          <p class="muted tiny">Οι σύνδεσμοι ανοίγουν αναζήτηση. Το ${APP_NAME} δεν ξέρει αν υπάρχει διαθέσιμο αντίτυπο.</p>
-      </section>
       ${!b.era && html`<section class="missing"><p><b>Σε ποια εποχή σε ταξιδεύει;</b> Μετράει πότε γίνεται η ιστορία, όχι πότε γράφτηκε. Αν δεν έχει εποχή, όπως πολλά ποιήματα και δοκίμια, άφησέ το κενό.</p>
         <form id="era" class="inline"><label class="sr" for="pr">Εποχή</label><select id="pr" name="era" required><option value="">Διάλεξε εποχή</option>${eraOptions()}</select><button class="btn ghost" type="submit">Αποθήκευση</button></form></section>`}
       ${!b.genre && html`<section class="missing"><p><b>Τι είδους βιβλίο είναι;</b> Έτσι θα το βρίσκουν κι άλλοι.</p>
         <form id="genre" class="inline"><label class="sr" for="pg">Είδος</label><select id="pg" name="genre" required><option value="">Διάλεξε είδος</option>${state.genres.map((g) => html`<option>${g}</option>`)}</select><button class="btn ghost" type="submit">Αποθήκευση</button></form></section>`}
-      ${data.rooms.length > 0 && html`<section><h2>Μίλα γι᾿ αυτό</h2><div class="chips">${data.rooms.map((x) => html`<a href="/chat/${x.id}">${icon('chat')} ${x.name}</a>`)}</div></section>`}
+      ${data.rooms.length > 0 && html`<section class="talk"><h2>Μίλα γι᾿ αυτό</h2><div class="chips">${data.rooms.map((x) => html`<a href="/chat/${x.id}">${icon('chat')} ${x.name}</a>`)}</div></section>`}
       <div class="columns">
         <section><h2>Κριτικές</h2><ul class="reviews" id="reviews"></ul></section>
-        <section class="find-it"><h2>Το είδαν αναγνώστες</h2><ul class="sightings" id="sightings"></ul>
+        <section class="find-it"><h2>Πού θα το βρω</h2>
+          <ul class="links">${placesFor(b).map((p) => html`<li><a href="${p.url}" target="_blank" rel="noopener" ${p.copy && html`data-copy="${p.copy}"`}><b>${p.name}</b><span>${p.note}</span>${icon('out')}</a></li>`)}</ul>
+          <p class="muted tiny">Οι σύνδεσμοι ανοίγουν αναζήτηση. Το ${APP_NAME} δεν ξέρει αν υπάρχει διαθέσιμο αντίτυπο.</p>
+          <h3>Το είδαν αναγνώστες</h3><ul class="sightings" id="sightings"></ul>
           <form id="saw" class="stack"><label>Βιβλιοπωλείο ή βιβλιοθήκη<input name="place" required maxlength="80"></label><label>Πόλη<input name="city" maxlength="60"></label><p class="form-error" role="alert"></p><button class="btn ghost" type="submit">Το είδα εδώ</button></form>
         </section>
       </div>
