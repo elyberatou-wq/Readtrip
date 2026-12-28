@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="el">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{APP_NAME}}</title>
+  <meta name="description" content="Κάθε βιβλίο είναι ένα ταξίδι στον χρόνο. Χρωμάτισε τις δεκαετίες που διάβασες και μίλα με άλλους αναγνώστες.">
+  <meta name="theme-color" content="#1d3fbb">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/commissioner-greek-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip" href="#view">Πήγαινε στο περιεχόμενο</a>
+  <header class="top" id="top"></header>
+  <main id="view" tabindex="-1"></main>
+  <footer class="foot">
+    <p>Το {{APP_NAME}} είναι φοιτητική εργασία. Στοιχεία εκδόσεων και εξώφυλλα από το <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>.</p>
+  </footer>
+  <nav class="tabs" id="tabs" aria-label="Κύρια πλοήγηση για κινητό"></nav>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <noscript>Το {{APP_NAME}} χρειάζεται JavaScript για να λειτουργήσει.</noscript>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

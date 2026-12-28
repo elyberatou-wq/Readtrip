@@ -1,0 +1,357 @@
+// Όλες οι λειτουργίες της εφαρμογής, ως ένας πίνακας: «μέθοδος διαδρομή» → συνάρτηση.
+import { hashPassword, checkPassword, createSession, endSession, createLimiter } from './auth.js';
+import { insertBook, searchClause, GENRES, workKey } from './catalog.js';
+import { ERAS, ERA_BY_ID } from '../public/js/eras.js';
+import { normalize, toLatin, cleanIsbn } from './text.js';
+
+export class ApiError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+const fail = (status, message) => { throw new ApiError(status, message); };
+const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+const whole = (value) => (Number.isInteger(Number(value)) && value !== null && value !== '' ? Number(value) : null);
+const PAGE = 30;
+
+const BOOK = `b.id, b.title, b.author, b.genre, b.first_year AS firstYear, b.publisher, b.edition_year AS editionYear, b.isbn, b.cover,
+  b.era, b.place, b.source`;
+const STATS = `(SELECT COUNT(*) FROM marks m WHERE m.book_id = b.id AND m.status = 'read') AS readers,
+  (SELECT ROUND(AVG(m.rating), 1) FROM marks m WHERE m.book_id = b.id) AS average`;
+const PERSON = 'u.id AS userId, u.username, u.name, u.city, u.hue, u.is_demo AS demo';
+
+export function createApi({ db, openLibrary }) {
+  const limiter = createLimiter();
+  const chatLimiter = createLimiter(20, 60_000);
+  const all = (sql, ...params) => db.prepare(sql).all(...params);
+  const one = (sql, ...params) => db.prepare(sql).get(...params);
+  const run = (sql, ...params) => db.prepare(sql).run(...params);
+
+  const needUser = (ctx) => ctx.user ?? fail(401, 'Χρειάζεται να συνδεθείς πρώτα.');
+  const needBook = (id) => one('SELECT * FROM books WHERE id = ?', whole(id) ?? -1) ?? fail(404, 'Δεν βρέθηκε αυτό το βιβλίο.');
+  const needReader = (username) => one('SELECT * FROM users WHERE username = ?', String(username).toLowerCase())
+    ?? fail(404, 'Δεν βρέθηκε αυτός ο αναγνώστης.');
+  const publicUser = (u) => u && ({ id: u.id, username: u.username, name: u.name, bio: u.bio, city: u.city, hue: u.hue, demo: u.is_demo });
+  const userSearch = (u) => { const s = `${u.name} ${u.username} ${u.city}`; return `${normalize(s)} ${toLatin(s)}`; };
+
+  /** Κριτικές και βαθμολογίες, με το ποιος τις έγραψε και πόσοι τις ξεχώρισαν. */
+  const activity = (where, params, me, limit = PAGE) => all(`
+    SELECT m.id AS markId, m.status, m.rating, m.review, m.spoiler, m.recommend, m.updated_at AS at, ${BOOK}, ${PERSON},
+      (SELECT COUNT(*) FROM likes l WHERE l.mark_id = m.id) AS likes,
+      EXISTS (SELECT 1 FROM likes l WHERE l.mark_id = m.id AND l.user_id = ?) AS liked
+    FROM marks m JOIN books b ON b.id = m.book_id JOIN users u ON u.id = m.user_id
+    WHERE ${where} ORDER BY m.updated_at DESC LIMIT ?`, me?.id ?? 0, ...params, limit);
+
+  /** Σε ποιες εποχές έχει ταξιδέψει ένας αναγνώστης και με πόσα βιβλία: { 1920: 3, middle: 1 } */
+  const visited = (userId) => Object.fromEntries(all(`
+    SELECT b.era, COUNT(DISTINCT b.work) AS n FROM marks m JOIN books b ON b.id = m.book_id
+    WHERE m.user_id = ? AND m.status = 'read' AND b.era IS NOT NULL GROUP BY b.era`, userId).map((r) => [r.era, r.n]));
+
+  /** Ταίριασμα 0-100: όσο πιο κοντά οι βαθμοί στα κοινά βιβλία, τόσο ψηλότερο. Θέλει τουλάχιστον 2 κοινά. */
+  const matches = (userId) => new Map(all(`
+    WITH r AS (SELECT m.user_id, b.work, AVG(m.rating) AS rating FROM marks m JOIN books b ON b.id = m.book_id
+               WHERE m.rating IS NOT NULL GROUP BY m.user_id, b.work)
+    SELECT o.user_id AS id, COUNT(*) AS common, AVG(ABS(o.rating - mine.rating)) AS diff
+    FROM r mine JOIN r o ON o.work = mine.work AND o.user_id <> mine.user_id
+    WHERE mine.user_id = ? GROUP BY o.user_id HAVING common >= 2`, userId)
+    .map((m) => [m.id, { common: m.common, percent: Math.round(100 * Math.max(0, 1 - m.diff / 5)) }]));
+
+  const needRoom = (id) => one('SELECT * FROM rooms WHERE id = ?', whole(id) ?? -1) ?? fail(404, 'Δεν βρέθηκε αυτό το chat room.');
+  const isMember = (roomId, user) => Boolean(user && one('SELECT 1 FROM members WHERE room_id = ? AND user_id = ?', roomId, user.id));
+  /** Τα τελευταία 100 μηνύματα μετά από ένα id, και ποια πρόσφατα έχουν σβηστεί. */
+  const messagesAfter = (roomId, after) => ({
+    messages: all(`SELECT * FROM (SELECT x.id, x.body, x.created_at AS at, x.book_id AS bookId, b.title AS bookTitle, ${PERSON}
+      FROM messages x JOIN users u ON u.id = x.user_id LEFT JOIN books b ON b.id = x.book_id
+      WHERE x.room_id = ? AND x.id > ? AND x.deleted = 0 ORDER BY x.id DESC LIMIT 100) ORDER BY id`, roomId, after),
+    deleted: all('SELECT id FROM messages WHERE room_id = ? AND deleted = 1 ORDER BY id DESC LIMIT 50', roomId).map((m) => m.id),
+  });
+
+  const login = (ctx, userId) => { ctx.setSession(createSession(db, userId)); };
+
+  return {
+    'GET /api/meta': () => ({ genres: GENRES }),
+    'GET /api/me': (ctx) => ({ user: publicUser(ctx.user), visited: ctx.user ? visited(ctx.user.id) : {} }),
+
+    async 'POST /api/signup'(ctx) {
+      const username = text(ctx.body.username, 30).toLowerCase();
+      const name = text(ctx.body.name, 60);
+      const password = typeof ctx.body.password === 'string' ? ctx.body.password : '';
+      if (!/^[a-z0-9_]{3,20}$/.test(username)) fail(400, 'Το όνομα χρήστη θέλει 3 έως 20 λατινικά γράμματα, αριθμούς ή _.');
+      if (!name) fail(400, 'Γράψε το όνομα που θα βλέπουν οι άλλοι.');
+      if (password.length < 8 || password.length > 200) fail(400, 'Ο κωδικός θέλει τουλάχιστον 8 χαρακτήρες.');
+      const hash = await hashPassword(password);
+      if (one('SELECT 1 FROM users WHERE username = ?', username)) fail(409, 'Αυτό το όνομα χρήστη υπάρχει ήδη. Δοκίμασε κάποιο άλλο.');
+      const city = text(ctx.body.city, 60);
+      const { lastInsertRowid: id } = run(`INSERT INTO users (username, name, city, hue, password, search, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        username, name, city, Math.floor(Math.random() * 6), hash, userSearch({ username, name, city }), Date.now());
+      login(ctx, id);
+      return { user: publicUser(one('SELECT * FROM users WHERE id = ?', id)), visited: {} };
+    },
+
+    async 'POST /api/login'(ctx) {
+      const username = text(ctx.body.username, 30).toLowerCase();
+      if (limiter.blocked(username)) fail(429, 'Πολλές αποτυχημένες προσπάθειες. Δοκίμασε ξανά σε 10 λεπτά.');
+      const user = one('SELECT * FROM users WHERE username = ?', username);
+      if (!user || !(await checkPassword(String(ctx.body.password ?? ''), user.password))) {
+        limiter.fail(username);
+        fail(401, 'Το όνομα χρήστη ή ο κωδικός δεν είναι σωστά.');
+      }
+      limiter.clear(username);
+      login(ctx, user.id);
+      return { user: publicUser(user), visited: visited(user.id) };
+    },
+
+    'POST /api/logout'(ctx) { endSession(db, ctx.token); ctx.setSession(null); return { ok: true }; },
+
+    'PATCH /api/me'(ctx) {
+      const user = needUser(ctx);
+      const next = { username: user.username, name: text(ctx.body.name, 60) || fail(400, 'Το όνομα δεν μπορεί να είναι κενό.'), city: text(ctx.body.city, 60) };
+      const hue = whole(ctx.body.hue);
+      run('UPDATE users SET name = ?, bio = ?, city = ?, hue = ?, search = ? WHERE id = ?', next.name, text(ctx.body.bio, 240), next.city,
+        hue !== null && hue >= 0 && hue < 6 ? hue : user.hue, userSearch(next), user.id);
+      return { user: publicUser(one('SELECT * FROM users WHERE id = ?', user.id)) };
+    },
+
+    'GET /api/home'(ctx) {
+      return {
+        popular: all(`SELECT ${BOOK}, ${STATS} FROM books b WHERE EXISTS (SELECT 1 FROM marks m WHERE m.book_id = b.id)
+          ORDER BY readers + (b.cover IS NOT NULL) DESC, average DESC, b.id LIMIT 12`),
+        reviews: activity("m.review <> ''", [], ctx.user, 6),
+        eras: Object.fromEntries(all('SELECT era, COUNT(DISTINCT work) AS n FROM books WHERE era IS NOT NULL GROUP BY era').map((r) => [r.era, r.n])),
+      };
+    },
+
+    /** Πρόταση για μια εποχή όπου δεν έχει πάει ακόμα ο αναγνώστης. Το skip φέρνει την επόμενη άδεια εποχή. */
+    'GET /api/suggestion'(ctx) {
+      const me = ctx.user?.id ?? 0;
+      const been = me ? visited(me) : {};
+      const options = new Map(all(`SELECT ${BOOK}, b.description, ${STATS} FROM books b
+        WHERE b.era IS NOT NULL AND b.work NOT IN (SELECT x.work FROM marks m JOIN books x ON x.id = m.book_id WHERE m.user_id = ? AND m.status = 'read')
+        ORDER BY average, readers`, me).filter((b) => !been[b.era]).map((b) => [b.era, b]));
+      const wanted = ctx.query.get('era');
+      if (wanted) return { suggestion: options.get(wanted) ?? null, more: false };
+      // Ξεκινά από τις πιο κοντινές άδειες δεκαετίες: 1920, 1930… και μετά οι παλιότερες εποχές.
+      const order = ERAS.map((e) => e.id).filter((id) => options.has(id));
+      const start = Math.max(order.indexOf('1920'), 0);
+      const skip = Math.max(whole(ctx.query.get('skip')) ?? 0, 0);
+      return { suggestion: order.length ? options.get(order[(start + skip) % order.length]) : null, more: order.length > 1 };
+    },
+
+    'GET /api/books'(ctx) {
+      const where = []; const params = [];
+      const q = text(ctx.query.get('q'), 120);
+      if (q) { const c = searchClause(q, 'b.search'); where.push(c.sql); params.push(...c.params); }
+      const era = ctx.query.get('era');
+      if (era) { where.push('b.era = ?'); params.push(era); }
+      const genre = ctx.query.get('genre');
+      if (genre) { where.push('b.genre = ?'); params.push(genre); }
+      const sort = { popular: 'readers DESC, average DESC', rating: 'average DESC, readers DESC', title: 'b.title', old: 'b.first_year IS NULL, b.first_year',
+        new: 'b.created_at DESC' }[ctx.query.get('sort')] ?? 'readers DESC, average DESC';
+      const page = Math.min(Math.max(whole(ctx.query.get('page')) ?? 1, 1), 1000);
+      const clause = where.join(' AND ') || '1';
+      return {
+        total: one(`SELECT COUNT(*) AS n FROM books b WHERE ${clause}`, ...params).n,
+        books: all(`SELECT ${BOOK}, ${STATS} FROM books b WHERE ${clause} ORDER BY ${sort}, b.id LIMIT ? OFFSET ?`, ...params, PAGE, (page - 1) * PAGE),
+        pageSize: PAGE,
+      };
+    },
+
+    /** Ζωντανή αναζήτηση στο Open Library. Ό,τι βρεθεί μπαίνει στον κατάλογο, ώστε να έχει δική του σελίδα. */
+    async 'GET /api/books/online'(ctx) {
+      const q = text(ctx.query.get('q'), 120);
+      let found;
+      try { found = await openLibrary(q); } catch (error) {
+        console.warn('Αναζήτηση Open Library:', error.message);
+        fail(502, 'Ο ανοιχτός κατάλογος δεν απαντά αυτή τη στιγμή.');
+      }
+      const ids = [...new Set(found.map((b) => insertBook(db, b)))];
+      if (!ids.length) return { books: [] };
+      const rows = new Map(all(`SELECT ${BOOK}, ${STATS} FROM books b WHERE b.id IN (${ids.map(() => '?').join(',')})`, ...ids).map((b) => [b.id, b]));
+      return { books: ids.map((id) => rows.get(id)) };
+    },
+
+    'POST /api/books'(ctx) {
+      const user = needUser(ctx);
+      const title = text(ctx.body.title, 200) || fail(400, 'Γράψε τον τίτλο του βιβλίου.');
+      const author = text(ctx.body.author, 200) || fail(400, 'Γράψε τον συγγραφέα.');
+      const isbn = text(ctx.body.isbn, 30) ? cleanIsbn(ctx.body.isbn) ?? fail(400, 'Το ISBN δεν είναι σωστό. Έλεγξε τα ψηφία ή άφησέ το κενό.') : null;
+      const publisher = text(ctx.body.publisher, 150);
+      const existing = isbn ? one('SELECT id FROM books WHERE isbn = ?', isbn)
+        : one('SELECT id FROM books WHERE work = ? AND publisher = ?', workKey(title, author), publisher);
+      if (existing) fail(409, 'Αυτή η έκδοση υπάρχει ήδη στον κατάλογο. Αναζήτησέ τη για να τη βρεις.');
+      const year = whole(ctx.body.editionYear);
+      if (year !== null && (year < 1450 || year > new Date().getFullYear() + 1)) fail(400, 'Το έτος έκδοσης δεν είναι σωστό.');
+      const cover = typeof ctx.body.cover === 'string' && ctx.body.cover ? ctx.body.cover : null;
+      if (cover && (cover.length > 400_000 || !/^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(cover))) fail(400, 'Η εικόνα του εξωφύλλου δεν μπορεί να αποθηκευτεί.');
+      const id = insertBook(db, { title, author, isbn, publisher, editionYear: year, cover, source: 'reader', addedBy: user.id,
+        genre: GENRES.includes(ctx.body.genre) ? ctx.body.genre : '', era: Object.hasOwn(ERA_BY_ID, ctx.body.era) ? ctx.body.era : null,
+        place: text(ctx.body.place, 80), description: text(ctx.body.description, 800) });
+      return { id };
+    },
+
+    'GET /api/books/:id'(ctx) {
+      const { id, work } = needBook(ctx.params.id);
+      const book = one(`SELECT ${BOOK}, b.description, ${STATS}, (SELECT COUNT(*) FROM marks m WHERE m.book_id = b.id AND m.status = 'want') AS wanted,
+        (SELECT COUNT(*) FROM marks m WHERE m.book_id = b.id AND m.recommend = 1) AS recommended FROM books b WHERE b.id = ?`, id);
+      const spread = Array(10).fill(0);
+      for (const r of all('SELECT rating, COUNT(*) AS n FROM marks WHERE book_id = ? AND rating IS NOT NULL GROUP BY rating', id)) spread[r.rating - 1] = r.n;
+      return {
+        book, spread,
+        mine: ctx.user ? one('SELECT status, rating, review, spoiler, recommend FROM marks WHERE book_id = ? AND user_id = ?', id, ctx.user.id) ?? null : null,
+        reviews: activity("m.book_id = ? AND m.status = 'read'", [id], ctx.user, 50),
+        rooms: all('SELECT r.id, r.kind, r.name FROM book_rooms br JOIN rooms r ON r.id = br.room_id WHERE br.book_id = ? ORDER BY r.kind, r.id', id),
+        editions: all(`SELECT ${BOOK} FROM books b WHERE b.work = ? AND b.id <> ? LIMIT 12`, work, id),
+        sightings: all(`SELECT s.id, s.place, s.city, s.created_at AS at, ${PERSON} FROM sightings s JOIN users u ON u.id = s.user_id
+          WHERE s.book_id = ? ORDER BY s.created_at DESC LIMIT 20`, id),
+      };
+    },
+
+    /** Όταν λείπει το είδος, το συμπληρώνουν οι αναγνώστες. */
+    'POST /api/books/:id/genre'(ctx) {
+      needUser(ctx);
+      const book = needBook(ctx.params.id);
+      if (book.genre) fail(409, 'Το είδος έχει ήδη συμπληρωθεί.');
+      if (!GENRES.includes(ctx.body.genre)) fail(400, 'Διάλεξε είδος.');
+      run('UPDATE books SET genre = ? WHERE id = ?', ctx.body.genre, book.id);
+      return { ok: true };
+    },
+
+    /** Όταν ένα βιβλίο δεν έχει εποχή, οι αναγνώστες μπορούν να το βάλουν στο χρονοδιάγραμμα. */
+    'POST /api/books/:id/era'(ctx) {
+      needUser(ctx);
+      const book = needBook(ctx.params.id);
+      if (book.era) fail(409, 'Το βιβλίο είναι ήδη στο χρονοδιάγραμμα.');
+      if (!Object.hasOwn(ERA_BY_ID, ctx.body.era)) fail(400, 'Διάλεξε εποχή.');
+      run('UPDATE books SET era = ? WHERE id = ?', ctx.body.era, book.id);
+      return { ok: true };
+    },
+
+    'PUT /api/books/:id/mark'(ctx) {
+      const user = needUser(ctx);
+      const book = needBook(ctx.params.id);
+      const { status } = ctx.body;
+      if (status === null) { run('DELETE FROM marks WHERE user_id = ? AND book_id = ?', user.id, book.id); return { mine: null, visited: visited(user.id) }; }
+      if (status !== 'read' && status !== 'want') fail(400, 'Άγνωστη επιλογή.');
+      const rating = ctx.body.rating == null ? null : whole(ctx.body.rating);
+      if (ctx.body.rating != null && (rating === null || rating < 1 || rating > 10)) fail(400, 'Ο βαθμός είναι από 1 έως 10.');
+      const read = status === 'read';
+      run(`INSERT INTO marks (user_id, book_id, status, rating, review, spoiler, recommend, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (user_id, book_id) DO UPDATE SET status = excluded.status, rating = excluded.rating, review = excluded.review,
+          spoiler = excluded.spoiler, recommend = excluded.recommend, updated_at = excluded.updated_at`,
+        user.id, book.id, status, read ? rating : null, read ? text(ctx.body.review, 4000) : '', read && ctx.body.spoiler ? 1 : 0, read && ctx.body.recommend ? 1 : 0, Date.now());
+      return { mine: one('SELECT status, rating, review, spoiler, recommend FROM marks WHERE book_id = ? AND user_id = ?', book.id, user.id), visited: visited(user.id) };
+    },
+
+    'POST /api/books/:id/sightings'(ctx) {
+      const user = needUser(ctx);
+      const book = needBook(ctx.params.id);
+      const place = text(ctx.body.place, 80) || fail(400, 'Γράψε το βιβλιοπωλείο ή τη βιβλιοθήκη.');
+      run('INSERT INTO sightings (book_id, user_id, place, city, created_at) VALUES (?, ?, ?, ?, ?)', book.id, user.id, place, text(ctx.body.city, 60), Date.now());
+      return { ok: true };
+    },
+    'DELETE /api/sightings/:id'(ctx) {
+      run('DELETE FROM sightings WHERE id = ? AND user_id = ?', whole(ctx.params.id) ?? -1, needUser(ctx).id);
+      return { ok: true };
+    },
+
+    'PUT /api/reviews/:id/like'(ctx) {
+      const user = needUser(ctx);
+      const mark = one('SELECT id FROM marks WHERE id = ?', whole(ctx.params.id) ?? -1) ?? fail(404, 'Αυτή η κριτική δεν υπάρχει πια.');
+      if (ctx.body.on) run('INSERT OR IGNORE INTO likes VALUES (?, ?)', user.id, mark.id);
+      else run('DELETE FROM likes WHERE user_id = ? AND mark_id = ?', user.id, mark.id);
+      return { likes: one('SELECT COUNT(*) AS n FROM likes WHERE mark_id = ?', mark.id).n, liked: ctx.body.on ? 1 : 0 };
+    },
+
+    'GET /api/readers'(ctx) {
+      const me = ctx.user?.id ?? 0;
+      const q = text(ctx.query.get('q'), 60);
+      const c = q ? searchClause(q, 'u.search') : { sql: '1', params: [] };
+      const match = me ? matches(me) : new Map();
+      const readers = all(`SELECT ${PERSON}, u.bio,
+          (SELECT COUNT(*) FROM marks m WHERE m.user_id = u.id AND m.status = 'read') AS books,
+          (SELECT COUNT(*) FROM follows f WHERE f.followed_id = u.id) AS followers,
+          EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followed_id = u.id) AS following
+        FROM users u WHERE ${c.sql} AND u.id <> ? ORDER BY followers DESC, books DESC LIMIT 200`, me, ...c.params, me)
+        .map((r) => ({ ...r, match: match.get(r.userId) ?? null }));
+      readers.sort((a, b) => (b.match?.percent ?? -1) - (a.match?.percent ?? -1));
+      return { readers: readers.slice(0, 60).map((r) => ({ ...r, visited: visited(r.userId) })) };
+    },
+
+    'GET /api/readers/:username'(ctx) {
+      const u = needReader(ctx.params.username);
+      const me = ctx.user?.id ?? 0;
+      const people = (sql) => all(sql, u.id);
+      return {
+        reader: publicUser(u), visited: visited(u.id),
+        marks: activity('m.user_id = ?', [u.id], ctx.user, 1000),
+        followers: people(`SELECT ${PERSON} FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followed_id = ?`),
+        following: people(`SELECT ${PERSON} FROM follows f JOIN users u ON u.id = f.followed_id WHERE f.follower_id = ?`),
+        isMe: me === u.id,
+        iFollow: Boolean(one('SELECT 1 FROM follows WHERE follower_id = ? AND followed_id = ?', me, u.id)),
+        match: me && me !== u.id ? matches(me).get(u.id) ?? null : null,
+      };
+    },
+
+    'PUT /api/readers/:username/follow'(ctx) {
+      const me = needUser(ctx);
+      const u = needReader(ctx.params.username);
+      if (u.id === me.id) fail(400, 'Δεν μπορείς να ακολουθήσεις τον εαυτό σου.');
+      if (ctx.body.on) run('INSERT OR IGNORE INTO follows VALUES (?, ?)', me.id, u.id);
+      else run('DELETE FROM follows WHERE follower_id = ? AND followed_id = ?', me.id, u.id);
+      return { iFollow: Boolean(ctx.body.on) };
+    },
+
+    /* ---- Chat rooms ---- */
+    'GET /api/rooms'(ctx) {
+      const me = ctx.user?.id ?? 0;
+      const kind = ctx.query.get('kind') === 'publisher' ? 'publisher' : 'author';
+      const q = text(ctx.query.get('q'), 60);
+      const c = q ? searchClause(q, 'r.search') : { sql: '1', params: [] };
+      const ROOM = `r.id, r.kind, r.name, (SELECT COUNT(*) FROM members m WHERE m.room_id = r.id) AS members,
+        (SELECT COUNT(*) FROM book_rooms br WHERE br.room_id = r.id) AS books,
+        (SELECT MAX(created_at) FROM messages x WHERE x.room_id = r.id AND x.deleted = 0) AS lastAt`;
+      return {
+        mine: all(`SELECT ${ROOM} FROM rooms r JOIN members me ON me.room_id = r.id AND me.user_id = ? ORDER BY lastAt DESC NULLS LAST, r.name`, me),
+        total: one(`SELECT COUNT(*) AS n FROM rooms r WHERE r.kind = ? AND ${c.sql}`, kind, ...c.params).n,
+        rooms: all(`SELECT ${ROOM} FROM rooms r WHERE r.kind = ? AND ${c.sql} ORDER BY members DESC, lastAt DESC NULLS LAST, books DESC, r.name LIMIT 60`, kind, ...c.params),
+      };
+    },
+    'GET /api/rooms/:id'(ctx) {
+      const room = needRoom(ctx.params.id);
+      return {
+        room: { id: room.id, kind: room.kind, name: room.name },
+        joined: isMember(room.id, ctx.user),
+        members: all(`SELECT ${PERSON} FROM members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ? ORDER BY u.name LIMIT 100`, room.id),
+        books: all(`SELECT ${BOOK}, ${STATS} FROM book_rooms br JOIN books b ON b.id = br.book_id WHERE br.room_id = ? ORDER BY readers DESC, b.cover IS NULL, b.title LIMIT 100`, room.id),
+        ...messagesAfter(room.id, 0),
+      };
+    },
+    'PUT /api/rooms/:id/membership'(ctx) {
+      const user = needUser(ctx); const room = needRoom(ctx.params.id);
+      if (ctx.body.on) run('INSERT OR IGNORE INTO members VALUES (?, ?)', room.id, user.id);
+      else run('DELETE FROM members WHERE room_id = ? AND user_id = ?', room.id, user.id);
+      return { joined: Boolean(ctx.body.on) };
+    },
+    /** Ο browser ρωτά κάθε λίγα δευτερόλεπτα «τι νέο υπάρχει μετά το μήνυμα Χ;». */
+    'GET /api/rooms/:id/messages'(ctx) { return messagesAfter(needRoom(ctx.params.id).id, whole(ctx.query.get('after')) ?? 0); },
+    'POST /api/rooms/:id/messages'(ctx) {
+      const user = needUser(ctx); const room = needRoom(ctx.params.id);
+      if (!isMember(room.id, user)) fail(403, 'Μπες πρώτα στο room για να γράψεις.');
+      if (chatLimiter.blocked(user.id)) fail(429, 'Γράφεις πολύ γρήγορα. Περίμενε λίγο.');
+      const body = text(ctx.body.body, 1000) || fail(400, 'Γράψε ένα μήνυμα.');
+      const bookId = whole(ctx.body.bookId);
+      if (bookId !== null && !one('SELECT 1 FROM book_rooms WHERE book_id = ? AND room_id = ?', bookId, room.id)) fail(400, 'Αυτό το βιβλίο δεν ανήκει στο room.');
+      chatLimiter.fail(user.id);
+      run('INSERT INTO messages (room_id, user_id, book_id, body, created_at) VALUES (?, ?, ?, ?, ?)', room.id, user.id, bookId, body, Date.now());
+      return messagesAfter(room.id, whole(ctx.body.after) ?? 0);
+    },
+    'DELETE /api/messages/:id'(ctx) {
+      const { changes } = run("UPDATE messages SET deleted = 1, body = '' WHERE id = ? AND user_id = ?", whole(ctx.params.id) ?? -1, needUser(ctx).id);
+      if (!changes) fail(404, 'Αυτό το μήνυμα δεν είναι δικό σου ή έχει ήδη σβηστεί.');
+      return { ok: true };
+    },
+
+    'GET /api/feed'(ctx) {
+      const me = needUser(ctx);
+      return { items: activity('m.user_id IN (SELECT followed_id FROM follows WHERE follower_id = ?)', [me.id], me, 60) };
+    },
+  };
+}

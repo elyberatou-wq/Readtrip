@@ -1,0 +1,7 @@
+{
+  "name": "Readtrip",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "forwardPorts": [3000],
+  "portsAttributes": { "3000": { "label": "Readtrip", "onAutoForward": "openBrowser" } },
+  "postAttachCommand": "npm start"
+}

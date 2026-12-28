@@ -1,0 +1,123 @@
+// Η βάση δεδομένων: ένα αρχείο SQLite, χωρίς εγκατάσταση τίποτα επιπλέον.
+import { DatabaseSync } from 'node:sqlite';
+
+export function openDatabase(file) {
+  const db = new DatabaseSync(file);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+
+    CREATE TABLE IF NOT EXISTS users (
+      id         INTEGER PRIMARY KEY,
+      username   TEXT NOT NULL UNIQUE,
+      name       TEXT NOT NULL,
+      bio        TEXT NOT NULL DEFAULT '',
+      city       TEXT NOT NULL DEFAULT '',
+      hue        INTEGER NOT NULL DEFAULT 0,
+      password   TEXT NOT NULL,
+      is_demo    INTEGER NOT NULL DEFAULT 0,
+      search     TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL
+    );
+
+    -- Κάθε γραμμή είναι μία ΕΚΔΟΣΗ. Το work ενώνει εκδόσεις του ίδιου έργου.
+    CREATE TABLE IF NOT EXISTS books (
+      id           INTEGER PRIMARY KEY,
+      ext_id       TEXT UNIQUE,
+      work         TEXT NOT NULL,
+      title        TEXT NOT NULL,
+      author       TEXT NOT NULL,
+      genre        TEXT NOT NULL DEFAULT '',
+      first_year   INTEGER,
+      publisher    TEXT NOT NULL DEFAULT '',
+      edition_year INTEGER,
+      isbn         TEXT,
+      cover        TEXT,
+      era          TEXT,
+      place        TEXT NOT NULL DEFAULT '',
+      description  TEXT NOT NULL DEFAULT '',
+      source       TEXT NOT NULL,
+      added_by     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      search       TEXT NOT NULL,
+      created_at   INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS books_work ON books(work);
+    CREATE INDEX IF NOT EXISTS books_era ON books(era);
+
+    -- Η σχέση ενός αναγνώστη με ένα βιβλίο: το διάβασε ή το έχει στη λίστα του.
+    CREATE TABLE IF NOT EXISTS marks (
+      id         INTEGER PRIMARY KEY,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      book_id    INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+      status     TEXT NOT NULL CHECK (status IN ('read', 'want')),
+      rating     INTEGER CHECK (rating BETWEEN 1 AND 10),
+      review     TEXT NOT NULL DEFAULT '',
+      spoiler    INTEGER NOT NULL DEFAULT 0,
+      recommend  INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL,
+      UNIQUE (user_id, book_id)
+    );
+    CREATE INDEX IF NOT EXISTS marks_book ON marks(book_id);
+
+    CREATE TABLE IF NOT EXISTS likes (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      mark_id INTEGER NOT NULL REFERENCES marks(id) ON DELETE CASCADE,
+      PRIMARY KEY (user_id, mark_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS follows (
+      follower_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      followed_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      PRIMARY KEY (follower_id, followed_id),
+      CHECK (follower_id <> followed_id)
+    );
+
+    -- «Το είδα εδώ»: πού βρήκε κάποιος αναγνώστης το βιβλίο.
+    CREATE TABLE IF NOT EXISTS sightings (
+      id         INTEGER PRIMARY KEY,
+      book_id    INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      place      TEXT NOT NULL,
+      city       TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL
+    );
+
+    -- Chat rooms: ένα για κάθε συγγραφέα και κάθε εκδοτικό οίκο. Φτιάχνονται μόνα τους όταν μπαίνει βιβλίο.
+    CREATE TABLE IF NOT EXISTS rooms (
+      id     INTEGER PRIMARY KEY,
+      kind   TEXT NOT NULL CHECK (kind IN ('author', 'publisher')),
+      key    TEXT NOT NULL,
+      name   TEXT NOT NULL,
+      search TEXT NOT NULL,
+      UNIQUE (kind, key)
+    );
+    CREATE TABLE IF NOT EXISTS book_rooms (
+      book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+      room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      PRIMARY KEY (book_id, room_id)
+    );
+    CREATE INDEX IF NOT EXISTS book_rooms_room ON book_rooms(room_id);
+    CREATE TABLE IF NOT EXISTS members (
+      room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      PRIMARY KEY (room_id, user_id)
+    );
+    CREATE TABLE IF NOT EXISTS messages (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      room_id    INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      book_id    INTEGER REFERENCES books(id) ON DELETE SET NULL,
+      body       TEXT NOT NULL,
+      deleted    INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS messages_room ON messages(room_id, id);
+  `);
+  return db;
+}
