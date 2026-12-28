@@ -267,7 +267,7 @@ export async function journey({ query: params }) {
     body: html`<div class="section-head"><h1>${era ? era.name : 'Το ταξίδι μου στον χρόνο'}</h1>${era && html`<a href="/taxidi">Όλο το ταξίδι</a>`}</div>
       ${!era && html`<p class="lead">${state.me ? `Έχεις ταξιδέψει σε ${done} από τις ${TOTAL} εποχές. Πάτα μια στάση για να δεις τα βιβλία της.` : 'Κάθε βιβλίο χρωματίζει την εποχή όπου διαδραματίζεται η ιστορία του. Πάτα μια στάση για να δεις τα βιβλία της.'}</p>`}
       ${timeline({ visited: state.visited, link: toEra, current: era?.id, label: 'Το ταξίδι μου στον χρόνο' })}
-      <p class="legend"><span><i class="s0" style="background:#dbe2f5"></i>Δεν πήγα ακόμα</span><span><i style="background:#fbe3a1"></i>1 βιβλίο</span><span><i style="background:#f9cf5c"></i>2</span><span><i style="background:#f5b81f"></i>3</span><span><i style="background:#ee9b00"></i>4 και πάνω</span></p>
+      <p class="legend"><span><i class="s0" style="background:#e8d3b1"></i>Δεν πήγα ακόμα</span><span><i style="background:#f1bd62"></i>1 βιβλίο</span><span><i style="background:#e89f3c"></i>2</span><span><i style="background:#dc7f33"></i>3</span><span><i style="background:#cb6233"></i>4 και πάνω</span></p>
       ${read.length > 0 && html`<section><h2>${era ? 'Διάβασα από εδώ' : 'Οι στάσεις μου'}</h2>${bookGrid(read)}</section>`}
       ${pick}
       ${rest.length > 0 && html`<section><h2>${read.length ? 'Κι άλλα από εδώ' : 'Βιβλία από εδώ'}</h2>${bookGrid(rest)}</section>`}

@@ -15,7 +15,7 @@ export const icon = (name, solid) => html`<svg class="icon ${solid ? 'solid' : '
 const HUES = 6;
 const hueOf = (text) => [...text].reduce((sum, c) => (sum * 31 + c.codePointAt(0)) % 9973, 7) % HUES;
 
-/** Αν δεν υπάρχει φωτογραφία, το εξώφυλλο σχεδιάζεται σαν σχολικό τετράδιο με ετικέτα. */
+/** Αν δεν υπάρχει φωτογραφία, το εξώφυλλο σχεδιάζεται σαν παλιό πανόδετο βιβλίο με ετικέτα. */
 export function cover(book, eager) {
   const word = Math.max(...book.title.split(/\s+/).map((w) => w.length));
   const size = book.title.length > 34 || word > 11 ? 'long' : book.title.length > 16 || word > 9 ? 'mid' : 'short';

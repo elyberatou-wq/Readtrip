@@ -1,8 +1,10 @@
-Copyright 2019 The Commissioner Project Authors (https://github.com/kosbarts/Commissioner)
+Copyright (c) 2007, Greek Font Society (www.greekfontsociety.org | gfs@greekfontsociety.org),
+with Reserved Font Name 'GFS Neohellenic'.
+
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
-https://openfontlicense.org
+http://scripts.sil.org/OFL
 
 
 -----------------------------------------------------------
