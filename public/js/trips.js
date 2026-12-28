@@ -1,4 +1,4 @@
-// Τα δύο κουμπιά της αρχικής: «Πρότεινέ μου ένα ταξίδι» και «Ταξίδεψα ήδη». Ανοίγουν σε παράθυρο πάνω από το ράφι.
+// Τα δύο κουμπιά της αρχικής: «Πρότεινέ μου ένα ταξίδι» και «Πρόσθεσε έναν σταθμό». Ανοίγουν σε παράθυρο πάνω από το ράφι.
 import { html, api, toast, query } from './lib.js';
 import { cover, starsInput, timesInput, stepTimes } from './parts.js';
 import { ERA_BY_ID } from './eras.js';
@@ -43,7 +43,7 @@ export function mountTrips(box) {
     open();
   }
 
-  /* ----- Ταξίδεψα ήδη ----- */
+  /* ----- Πρόσθεσε έναν σταθμό ----- */
   function ask() {
     turn += 1;
     body.innerHTML = html`<h2 id="trip-title">Πού ταξίδεψες αυτή τη φορά;</h2>
@@ -98,7 +98,7 @@ export function mountTrips(box) {
     turn += 1;
     body.innerHTML = html`<h2 id="trip-title" tabindex="-1">${before ? 'Αποθηκεύτηκε' : b.era ? `Ταξίδεψες ${ERA_BY_ID[b.era].to}!` : 'Άλλο ένα ταξίδι!'}</h2>
       <p>${before ? html`Έχεις διαβάσει το «${b.title}» ${times === 1 ? 'μία φορά' : `${times} φορές`}.` : isNew ? html`Το «${b.title}» σου έδωσε μια καινούργια εποχή και μια σφραγίδα βιβλίου.` : html`Το «${b.title}» μπήκε στο διαβατήριό σου με τη δική του σφραγίδα.`}</p>
-      <p class="actions"><a class="btn" href="/taxidi">Δες το διαβατήριο</a><button class="btn ghost" type="button" data-again>Ταξίδεψα κι αλλού</button></p>`;
+      <p class="actions"><a class="btn" href="/taxidi">Δες το διαβατήριο</a><button class="btn ghost" type="button" data-again>Πρόσθεσε κι άλλον σταθμό</button></p>`;
     body.querySelector('h2').focus();
   }
 

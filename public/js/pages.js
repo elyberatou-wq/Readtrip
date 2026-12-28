@@ -39,7 +39,7 @@ export async function home() {
     body: html`
       <section class="hero">
         <div class="hero-text"><h1>Το επόμενο ταξίδι σου ξεκινά <em>από μια σελίδα.</em></h1>
-          <p class="actions"><button class="btn big-btn" type="button" id="suggest">Πρότεινέ μου ένα ταξίδι</button><button class="btn ghost big-btn" type="button" id="been">Ταξίδεψα ήδη</button></p></div>
+          <p class="actions"><button class="btn big-btn" type="button" id="suggest">Πρότεινέ μου ένα ταξίδι<small>Εκεί που δεν έχεις πάει ή στην τύχη</small></button><button class="btn ghost big-btn" type="button" id="been">Πρόσθεσε έναν σταθμό<small>Ένα βιβλίο που τελείωσες</small></button></p></div>
         <div class="window" aria-hidden="true">${sprig}</div>
         <div class="bookcase">${booklet}
           ${eraShelf({ visited: state.me && state.visited, link: toEra, label: state.me ? `Το ταξίδι μου: ${done} από τις ${TOTAL} εποχές` : 'Οι εποχές που μπορείς να επισκεφτείς' })}
