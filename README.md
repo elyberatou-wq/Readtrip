@@ -8,9 +8,15 @@
 
 ## Άνοιξέ το με ένα κλικ
 
-[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/elyberatou-wq/Readtrip?quickstart=1)
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/elyberatou-wq/Readtrip)
 
-Περίμενε να ετοιμαστεί το Codespace και η εφαρμογή ανοίγει μόνη της σε νέα καρτέλα. Αν δεν ανοίξει, πήγαινε στην καρτέλα **Ports** και πάτα τη διεύθυνση δίπλα στο `3000`.
+1. Πάτα το κουμπί και συνδέσου στο GitHub, αν σου το ζητήσει.
+2. Άφησε τις επιλογές όπως είναι και πάτα **Create codespace**.
+3. Περίμενε λίγο να ετοιμαστεί. Η εφαρμογή ανοίγει σε νέα καρτέλα.
+
+**Αν το κουμπί δεν δουλέψει:** πάνω σε αυτή τη σελίδα πάτα το πράσινο **Code**, μετά την καρτέλα **Codespaces** και μετά **Create codespace on main**.
+
+**Αν ετοιμαστεί αλλά δεν ανοίξει η εφαρμογή:** πήγαινε στην καρτέλα **Ports**, κάτω στην οθόνη, και πάτα τη διεύθυνση δίπλα στο `3000`. Αν ο browser εμπόδισε το νέο παράθυρο, επίτρεψέ το.
 
 Στον υπολογιστή σου χρειάζεσαι μόνο [Node.js](https://nodejs.org) 22.13 ή νεότερο. Δεν υπάρχει τίποτα άλλο να εγκαταστήσεις:
 
