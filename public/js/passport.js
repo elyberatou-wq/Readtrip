@@ -52,7 +52,7 @@ const firstVisits = (read) => read.reduce((seen, m) => (m.era && !(seen[m.era] <
 
 function bookStamp(m, i) {
   return html`<a class="book-stamp form-${i % 4}" href="/vivlia/${m.id}" style="--ink-color:${INKS[(m.id * 7 + i) % 6]};--tilt:${TILT[(i * 3) % TILT.length] / 2.5}deg">
-    <b>${m.title}</b><span>${day(m.readAt)}${m.rating && ` ★ ${m.rating}/10`}</span></a>`;
+    <b>${m.title}</b><span>${day(m.readAt)}${m.rating && ` ★ ${m.rating}/10`}</span>${m.times > 1 && html`<em>×${m.times}<span class="sr"> φορές</span></em>`}</a>`;
 }
 const chunk = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 const latin = (text) => text.toUpperCase().replace(/[^A-Z0-9]+/g, '<');
@@ -153,10 +153,10 @@ export function mountPassport(box, data) {
 }
 
 /** Η στιγμή που πέφτει μια καινούργια σφραγίδα. */
-export function stampHit(era) {
+export function stampHit(era, parent = document.body) {
   const el = document.createElement('div');
   el.className = 'stamp-hit';
   el.innerHTML = eraStamp(era, { at: Date.now() });
-  document.body.append(el);
+  parent.append(el);
   setTimeout(() => el.remove(), 2200);
 }

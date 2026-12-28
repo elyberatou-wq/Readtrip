@@ -1,10 +1,11 @@
 // Οι σελίδες. Κάθε συνάρτηση φέρνει δεδομένα και επιστρέφει τίτλο, HTML και (αν χρειάζεται) mount για τα κουμπιά της.
 import { html, api, toast, ago, count, decimal, query } from './lib.js';
-import { icon, cover, bookGrid, bookCard, avatar, demoTag, reviewCard, timeline, eraShelf, sprig, vase, miniTimeline, centerTimeline, score, empty } from './parts.js';
+import { icon, cover, bookGrid, bookCard, avatar, demoTag, reviewCard, timeline, eraShelf, sprig, vase, miniTimeline, centerTimeline, score, starsInput, timesInput, stepTimes, empty } from './parts.js';
 import { ERAS, ERA_BY_ID } from './eras.js';
 import { APP_NAME } from './config.js';
 import { placesFor } from './places.js';
 import { passport, mountPassport, eraStamp, stampHit } from './passport.js';
+import { tripDialog, mountTrips } from './trips.js';
 import { state, go, show, signedIn, askLogin } from './app.js';
 
 const TOTAL = ERAS.length;
@@ -37,9 +38,8 @@ export async function home() {
     className: 'home',
     body: html`
       <section class="hero">
-        <div class="hero-text"><h1>Πού θέλεις να <em>ταξιδέψεις σήμερα;</em></h1>
-          <p class="lead">Κάθε βιβλίο είναι ένα ταξίδι στον χρόνο. Διάλεξε μια εποχή από το ράφι και ανακάλυψε τις ιστορίες της.</p>
-          <p class="actions"><button class="btn" type="button" id="surprise">Πήγαινέ με κάπου</button>${state.me ? html`<a class="btn ghost" href="/vivlia">Δες όλα τα βιβλία</a>` : html`<a class="btn ghost" href="/eggrafi">Φτιάξε λογαριασμό</a>`}</p></div>
+        <div class="hero-text"><h1>Το επόμενο ταξίδι σου ξεκινά <em>από μια σελίδα.</em></h1>
+          <p class="actions"><button class="btn big-btn" type="button" id="suggest">Πρότεινέ μου ένα ταξίδι</button><button class="btn ghost big-btn" type="button" id="been">Ταξίδεψα ήδη</button></p></div>
         <div class="window" aria-hidden="true">${sprig}</div>
         <div class="bookcase">${booklet}
           ${eraShelf({ visited: state.me && state.visited, link: toEra, label: state.me ? `Το ταξίδι μου: ${done} από τις ${TOTAL} εποχές` : 'Οι εποχές που μπορείς να επισκεφτείς' })}
@@ -53,15 +53,11 @@ export async function home() {
       <section><div class="section-head"><h2>Διαβάζονται πιο πολύ</h2><a href="/vivlia">Όλα τα βιβλία</a></div>
         <ul class="shelf" tabindex="0" aria-label="Βιβλία που διαβάζονται πιο πολύ">${data.popular.map(bookCard)}</ul></section>
       <section><div class="section-head"><h2>Τελευταίες κριτικές</h2><a href="/anagnostes">Βρες αναγνώστες</a></div>
-        <ul class="reviews two">${data.reviews.map((r) => reviewCard(r, { me: state.me }))}</ul></section>`,
+        <ul class="reviews two">${data.reviews.map((r) => reviewCard(r, { me: state.me }))}</ul></section>
+      ${tripDialog}`,
     mount(box) {
       centerTimeline(box);
-      // Μια τυχαία εποχή, κατά προτίμηση από αυτές που δεν έχει επισκεφτεί ακόμα.
-      button(box, '#surprise', () => {
-        const fresh = ERAS.filter((e) => data.eras[e.id] && !state.visited[e.id]);
-        const from = fresh.length ? fresh : ERAS.filter((e) => data.eras[e.id]);
-        go(toEra(from[Math.floor(Math.random() * from.length)].id));
-      });
+      mountTrips(box);
     },
   };
 }
@@ -120,7 +116,7 @@ async function loadOnline(section, q, known) {
 }
 
 /* ---------- Σελίδα βιβλίου ---------- */
-const NO_MARK = { status: null, rating: null, review: '', spoiler: 0, recommend: 0 };
+const NO_MARK = { status: null, rating: null, review: '', spoiler: 0, recommend: 0, times: 1 };
 
 export async function book({ params }) {
   let data = await api('GET', `/books/${params.id}`);
@@ -191,10 +187,11 @@ export async function book({ params }) {
             <button class="btn ${read ? 'on' : 'ghost'}" type="button" data-status="read" aria-pressed="${String(read)}">${icon('check')} Το διάβασα</button>
             <button class="btn ${want ? 'on' : 'ghost'}" type="button" data-status="want" aria-pressed="${String(want)}">${icon(want ? 'check' : 'plus')} Στη λίστα μου</button></div>
           <form id="review">
-            <fieldset class="stars"><legend>Η κριτική μου</legend><span class="row">${Array.from({ length: 10 }, (_, i) => html`<label title="${i + 1}"><input type="radio" name="rating" value="${i + 1}" ${mine.rating === i + 1 ? html`checked` : ''}>${icon('star', true)}<span class="sr">${i + 1} στα 10</span></label>`)}</span><output id="given">${mine.rating ? `${mine.rating}/10` : 'Πάτα ένα αστέρι'}</output></fieldset>
+            ${starsInput(mine.rating, 'Η κριτική μου', 'given')}
             ${read && html`
+            ${timesInput(mine.times)}
             <label class="check"><input type="checkbox" name="recommend" ${mine.recommend ? html`checked` : ''}> Το προτείνω σε άλλους</label>
-            <details class="words" ${mine.review ? html`open` : ''}><summary>Γράψε και δυο λόγια, αν θέλεις</summary><div>
+            <details class="words" ${mine.review ? html`open` : ''}><summary>Γράψε δύο λόγια</summary><div>
             <label><span class="sr">Κείμενο κριτικής, προαιρετικό</span><textarea name="review" rows="4" maxlength="4000" placeholder="Τι σου έμεινε;">${mine.review}</textarea></label>
             <div class="row-between"><label class="check"><input type="checkbox" name="spoiler" ${mine.spoiler ? html`checked` : ''}> Αποκαλύπτει την πλοκή</label><button class="btn" type="submit">Αποθήκευση κειμένου</button></div></div></details>`}
           </form>`;
@@ -216,8 +213,15 @@ export async function book({ params }) {
         } catch (error) { toast(error.message); el.disabled = false; }
       });
       // Ο βαθμός και η πρόταση αποθηκεύονται αμέσως, χωρίς να πειράζουν το κείμενο που γράφεται.
+      $('#mine').addEventListener('click', stepTimes);
       $('#mine').addEventListener('change', async (event) => {
         const { name, value, checked } = event.target;
+        if (name === 'times') {
+          const times = Math.min(99, Math.max(1, Math.round(Number(value)) || 1));
+          event.target.value = times;
+          try { await save({ times }); toast(times === 1 ? 'Το διάβασες μία φορά.' : `Το διάβασες ${times} φορές.`); } catch (error) { toast(error.message); drawMine(); }
+          return;
+        }
         if (name !== 'rating' && name !== 'recommend') return;
         if (askLogin()) return;
         const first = mine.status !== 'read';

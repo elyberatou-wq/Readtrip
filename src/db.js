@@ -62,6 +62,7 @@ export function openDatabase(file) {
       recommend  INTEGER NOT NULL DEFAULT 0,
       updated_at INTEGER NOT NULL,
       read_at    INTEGER, -- πότε μπήκε στα διαβασμένα: η ημερομηνία της σφραγίδας
+      times      INTEGER NOT NULL DEFAULT 1, -- πόσες φορές το διάβασε
       UNIQUE (user_id, book_id)
     );
     CREATE INDEX IF NOT EXISTS marks_book ON marks(book_id);
@@ -120,8 +121,10 @@ export function openDatabase(file) {
     );
     CREATE INDEX IF NOT EXISTS messages_room ON messages(room_id, id);
   `);
-  // Παλιότερες βάσεις δεν είχαν ημερομηνία σφραγίδας.
-  if (!db.prepare('PRAGMA table_info(marks)').all().some((c) => c.name === 'read_at')) {
+  // Στήλες που προστέθηκαν αργότερα: τις βάζουμε και στις παλιότερες βάσεις.
+  const has = new Set(db.prepare('PRAGMA table_info(marks)').all().map((c) => c.name));
+  if (!has.has('times')) db.exec('ALTER TABLE marks ADD COLUMN times INTEGER NOT NULL DEFAULT 1');
+  if (!has.has('read_at')) {
     db.exec("ALTER TABLE marks ADD COLUMN read_at INTEGER; UPDATE marks SET read_at = updated_at WHERE status = 'read'");
   }
   return db;

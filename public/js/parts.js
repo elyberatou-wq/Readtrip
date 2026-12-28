@@ -34,6 +34,21 @@ const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('
 export const avatar = (p) => html`<span class="avatar hue-${p.hue}" aria-hidden="true">${initials(p.name)}</span>`;
 export const demoTag = (p) => p.demo ? html`<span class="demo">δοκιμαστικό προφίλ</span>` : '';
 
+/** Τα δέκα αστέρια που πατιούνται. */
+export const starsInput = (rating, legend, id) => html`<fieldset class="stars"><legend>${legend}</legend><span class="row">${Array.from({ length: 10 }, (_, i) => html`<label title="${i + 1}"><input type="radio" name="rating" value="${i + 1}" ${rating === i + 1 ? html`checked` : ''}>${icon('star', true)}<span class="sr">${i + 1} στα 10</span></label>`)}</span><output ${id && html`id="${id}"`}>${rating ? `${rating}/10` : 'Πάτα ένα αστέρι'}</output></fieldset>`;
+
+/** Πόσες φορές διαβάστηκε: πλην, αριθμός, συν. */
+export const timesInput = (times = 1) => html`<div class="times"><label for="times">Πόσες φορές το διάβασα</label><span><button type="button" data-step="-1" aria-label="Μία φορά λιγότερη">−</button><input id="times" name="times" type="number" inputmode="numeric" min="1" max="99" value="${times}"><button type="button" data-step="1" aria-label="Μία φορά περισσότερη">+</button></span></div>`;
+export function stepTimes(event) {
+  const step = event.target.closest('[data-step]');
+  if (!step) return;
+  const input = step.parentElement.querySelector('input');
+  const next = Math.min(99, Math.max(1, (Number(input.value) || 1) + Number(step.dataset.step)));
+  if (next === Number(input.value)) return;
+  input.value = next;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
 /** Κριτική μόνο με αστέρια: δείχνουμε και τα δέκα, για να φαίνεται ο βαθμός χωρίς κείμενο. */
 const starRow = (n) => n != null && html`<span class="star-row" role="img" aria-label="${n} στα 10">${Array.from({ length: 10 }, (_, i) => html`<span class="${i < n ? 'lit' : ''}">${icon('star', true)}</span>`)}<b>${n}</b></span>`;
 

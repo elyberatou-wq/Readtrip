@@ -1,3 +1,4 @@
+import { recommend } from '../src/recommend.js';
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../server.js';
@@ -79,7 +80,11 @@ test('διάβασμα, βαθμός, κριτική, ταξίδι στον χρ
   assert.equal((await client()('PUT', `/api/books/${book.id}/mark`, { status: 'read' })).status, 401);
   assert.equal((await call('PUT', `/api/books/${book.id}/mark`, { status: 'read', rating: 11 })).status, 400);
   const saved = await call('PUT', `/api/books/${book.id}/mark`, { status: 'read', rating: 9, review: ' Υπέροχο ', recommend: true });
-  assert.deepEqual(saved.mine, { status: 'read', rating: 9, review: 'Υπέροχο', spoiler: 0, recommend: 1 });
+  assert.deepEqual(saved.mine, { status: 'read', rating: 9, review: 'Υπέροχο', spoiler: 0, recommend: 1, times: 1 });
+  assert.equal((await call('PUT', `/api/books/${book.id}/mark`, { status: 'read', rating: 9, times: 3 })).mine.times, 3);
+  assert.equal((await call('PUT', `/api/books/${book.id}/mark`, { status: 'read', times: 0 })).status, 400);
+  assert.equal((await call('GET', '/api/readers/kostas')).marks[0].times, 3);
+  await call('PUT', `/api/books/${book.id}/mark`, { status: 'read', rating: 9 });
   assert.equal(saved.visited['1930'], 1);
   const page = await call('GET', `/api/books/${book.id}`);
   assert.equal(page.book.average, 9);
@@ -179,4 +184,25 @@ test('η σφραγίδα κρατά την ημερομηνία που διαβ
   await new Promise((done) => setTimeout(done, 5));
   await call('PUT', `/api/books/${book.id}/mark`, { status: 'read', rating: 9 });
   assert.equal(await stamp(), first);
+});
+
+test('προτάσεις: αδιάβαστο βιβλίο από νέα εποχή, με λόγο', async () => {
+  const call = await member('danae2');
+  const [read] = await find(call, 'γαληνη');
+  await call('PUT', `/api/books/${read.id}/mark`, { status: 'read', rating: 9 });
+  const { book, reasons } = await call('GET', '/api/recommend?mode=new');
+  assert.ok(book.era && book.era !== read.era);
+  assert.match(reasons[0], /Δεν έχεις πάει ακόμα/);
+  const next = await call('GET', `/api/recommend?mode=new&not=${book.id}`);
+  assert.notEqual(next.book.id, book.id);
+  assert.ok((await client()('GET', '/api/recommend')).book.id);
+});
+
+test('ο αλγόριθμος προτιμά συγγραφέα που άρεσε στον αναγνώστη', () => {
+  const mine = [{ title: 'Α', author: 'Χ', genre: 'Ποίηση', era: '1920', rating: 9 }];
+  const candidates = [{ id: 1, author: 'Ψ', era: '1930', average: 10 }, { id: 2, author: 'Χ', era: '1940', average: null }, { id: 3, author: 'Χ', era: '1920', average: 10 }];
+  const pick = recommend({ mine, candidates, fans: new Map() });
+  assert.equal(pick.book.id, 2);
+  assert.match(pick.reasons[1], /Έβαλες 9 στο «Α»/);
+  assert.equal(recommend({ mine, candidates: [], fans: new Map() }), null);
 });

@@ -2,6 +2,7 @@
 import { hashPassword, checkPassword, createSession, endSession, createLimiter } from './auth.js';
 import { insertBook, searchClause, GENRES, workKey } from './catalog.js';
 import { ERAS, ERA_BY_ID } from '../public/js/eras.js';
+import { recommend } from './recommend.js';
 import { normalize, toLatin, cleanIsbn } from './text.js';
 
 export class ApiError extends Error {
@@ -34,7 +35,7 @@ export function createApi({ db, openLibrary }) {
 
   /** Κριτικές και βαθμολογίες, με το ποιος τις έγραψε και πόσοι τις ξεχώρισαν. */
   const activity = (where, params, me, limit = PAGE) => all(`
-    SELECT m.id AS markId, m.status, m.rating, m.review, m.spoiler, m.recommend, m.updated_at AS at, m.read_at AS readAt, ${BOOK}, ${PERSON},
+    SELECT m.id AS markId, m.status, m.rating, m.review, m.spoiler, m.recommend, m.updated_at AS at, m.read_at AS readAt, m.times, ${BOOK}, ${PERSON},
       (SELECT COUNT(*) FROM likes l WHERE l.mark_id = m.id) AS likes,
       EXISTS (SELECT 1 FROM likes l WHERE l.mark_id = m.id AND l.user_id = ?) AS liked
     FROM marks m JOIN books b ON b.id = m.book_id JOIN users u ON u.id = m.user_id
@@ -115,7 +116,6 @@ export function createApi({ db, openLibrary }) {
         popular: all(`SELECT ${BOOK}, ${STATS} FROM books b WHERE EXISTS (SELECT 1 FROM marks m WHERE m.book_id = b.id)
           ORDER BY readers + (b.cover IS NOT NULL) DESC, average DESC, b.id LIMIT 12`),
         reviews: activity("(m.review <> '' OR m.rating IS NOT NULL)", [], ctx.user, 6),
-        eras: Object.fromEntries(all('SELECT era, COUNT(DISTINCT work) AS n FROM books WHERE era IS NOT NULL GROUP BY era').map((r) => [r.era, r.n])),
       };
     },
 
@@ -131,6 +131,22 @@ export function createApi({ db, openLibrary }) {
       // Χωρίς συγκεκριμένη εποχή ξεκινά από το 1920 και προχωρά στις επόμενες άδειες.
       const order = ERAS.map((e) => e.id).filter((id) => options.has(id));
       return { suggestion: options.get(order[Math.max(order.indexOf('1920'), 0)]) ?? null };
+    },
+
+    /** «Πρότεινέ μου ένα ταξίδι»: τυχαίο αδιάβαστο, ή ό,τι ταιριάζει σε εποχή όπου δεν έχει πάει. Το not έχει όσα μόλις προτάθηκαν. */
+    'GET /api/recommend'(ctx) {
+      const me = ctx.user?.id ?? 0;
+      const skip = new Set(String(ctx.query.get('not') ?? '').split(',').map(Number));
+      const candidates = all(`SELECT ${BOOK}, b.description, ${STATS} FROM books b
+        WHERE b.work NOT IN (SELECT x.work FROM marks m JOIN books x ON x.id = m.book_id WHERE m.user_id = ? AND m.status = 'read')`, me).filter((b) => !skip.has(b.id));
+      if (!me || ctx.query.get('mode') === 'random') return { book: candidates[Math.floor(Math.random() * candidates.length)] ?? null, reasons: [] };
+      const mine = all(`SELECT b.title, b.author, b.genre, b.era, m.rating FROM marks m JOIN books b ON b.id = m.book_id WHERE m.user_id = ? AND m.status = 'read'`, me);
+      const fans = new Map();
+      for (const [id, { percent }] of [...matches(me)].filter(([, m]) => m.percent >= 70).sort((x, y) => x[1].percent - y[1].percent)) {
+        const { name, demo } = one('SELECT name, is_demo AS demo FROM users WHERE id = ?', id);
+        for (const m of all('SELECT book_id, rating FROM marks WHERE user_id = ? AND rating >= 8', id)) fans.set(m.book_id, { name, demo, percent, rating: m.rating });
+      }
+      return recommend({ mine, candidates, fans }) ?? { book: null, reasons: [] };
     },
 
     'GET /api/books'(ctx) {
@@ -193,7 +209,7 @@ export function createApi({ db, openLibrary }) {
       for (const r of all('SELECT rating, COUNT(*) AS n FROM marks WHERE book_id = ? AND rating IS NOT NULL GROUP BY rating', id)) spread[r.rating - 1] = r.n;
       return {
         book, spread,
-        mine: ctx.user ? one('SELECT status, rating, review, spoiler, recommend FROM marks WHERE book_id = ? AND user_id = ?', id, ctx.user.id) ?? null : null,
+        mine: ctx.user ? one('SELECT status, rating, review, spoiler, recommend, times FROM marks WHERE book_id = ? AND user_id = ?', id, ctx.user.id) ?? null : null,
         reviews: activity("m.book_id = ? AND m.status = 'read'", [id], ctx.user, 50),
         rooms: all('SELECT r.id, r.kind, r.name FROM book_rooms br JOIN rooms r ON r.id = br.room_id WHERE br.book_id = ? ORDER BY r.kind, r.id', id),
         editions: all(`SELECT ${BOOK} FROM books b WHERE b.work = ? AND b.id <> ? LIMIT 12`, work, id),
@@ -230,13 +246,15 @@ export function createApi({ db, openLibrary }) {
       if (status !== 'read' && status !== 'want') fail(400, 'Άγνωστη επιλογή.');
       const rating = ctx.body.rating == null ? null : whole(ctx.body.rating);
       if (ctx.body.rating != null && (rating === null || rating < 1 || rating > 10)) fail(400, 'Ο βαθμός είναι από 1 έως 10.');
+      const times = ctx.body.times == null ? 1 : whole(ctx.body.times);
+      if (times === null || times < 1 || times > 99) fail(400, 'Οι φορές είναι από 1 έως 99.');
       const read = status === 'read';
-      run(`INSERT INTO marks (user_id, book_id, status, rating, review, spoiler, recommend, updated_at, read_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      run(`INSERT INTO marks (user_id, book_id, status, rating, review, spoiler, recommend, updated_at, read_at, times) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (user_id, book_id) DO UPDATE SET status = excluded.status, rating = excluded.rating, review = excluded.review,
-          spoiler = excluded.spoiler, recommend = excluded.recommend, updated_at = excluded.updated_at,
+          spoiler = excluded.spoiler, recommend = excluded.recommend, updated_at = excluded.updated_at, times = excluded.times,
           read_at = CASE excluded.status WHEN 'read' THEN COALESCE(marks.read_at, excluded.read_at) END`,
-        user.id, book.id, status, read ? rating : null, read ? text(ctx.body.review, 4000) : '', read && ctx.body.spoiler ? 1 : 0, read && ctx.body.recommend ? 1 : 0, Date.now(), read ? Date.now() : null);
-      return { mine: one('SELECT status, rating, review, spoiler, recommend FROM marks WHERE book_id = ? AND user_id = ?', book.id, user.id), visited: visited(user.id) };
+        user.id, book.id, status, read ? rating : null, read ? text(ctx.body.review, 4000) : '', read && ctx.body.spoiler ? 1 : 0, read && ctx.body.recommend ? 1 : 0, Date.now(), read ? Date.now() : null, read ? times : 1);
+      return { mine: one('SELECT status, rating, review, spoiler, recommend, times FROM marks WHERE book_id = ? AND user_id = ?', book.id, user.id), visited: visited(user.id) };
     },
 
     'POST /api/books/:id/sightings'(ctx) {
