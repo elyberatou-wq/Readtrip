@@ -329,7 +329,7 @@ export async function room({ params }) {
   return {
     title: `Chat: ${d.room.name}`, className: 'room',
     body: html`<header class="room-head"><div><p class="muted"><a href="/chat${d.room.kind === 'publisher' ? '?eidos=ekdoseis' : ''}">Chat rooms</a>, ${d.room.kind === 'publisher' ? 'εκδόσεις' : 'συγγραφέας'}</p><h1>${d.room.name}</h1></div><button class="btn small" type="button" id="join"></button></header>
-      <section class="chat" aria-label="Συζήτηση"><ul class="log" id="log" tabindex="0" role="log" aria-label="Μηνύματα"></ul>
+      <section class="chat" aria-label="Συζήτηση"><ul class="log" id="log" tabindex="0" aria-live="polite" aria-label="Μηνύματα"></ul>
         <form class="compose" id="say">${d.books.length > 0 && html`<label class="sr" for="about">Για ποιο βιβλίο</label><select id="about" name="bookId"><option value="">Γενική κουβέντα</option>${d.books.map((b) => html`<option value="${b.id}">Για: ${b.title}</option>`)}</select>`}
           <div class="line"><label class="sr" for="body">Μήνυμα</label><textarea id="body" name="body" maxlength="1000" rows="1" required></textarea><button class="btn" type="submit">Στείλε</button></div><p class="form-error" role="alert"></p></form></section>
       <aside class="room-side"><section><h2>Μέλη</h2><ul id="members"></ul></section>
