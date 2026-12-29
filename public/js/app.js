@@ -120,7 +120,7 @@ document.addEventListener('click', async (event) => {
   const here = eraOfLink(location.href);
   const before = era && era !== here ? snapshot(view) : null;
   const ready = go(href);
-  if (before) enterEra(era, { from: event.detail ? { x: event.clientX, y: event.clientY } : null, here, ready, before });
+  if (before) enterEra(era, { here, ready, before });
 });
 document.addEventListener('submit', (event) => {
   if (!event.target.matches('form[action="/vivlia"]')) return;

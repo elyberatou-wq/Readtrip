@@ -33,7 +33,7 @@ export function circleRoutes({ db, all, one, run, fail, text, whole, needUser, n
   };
   const byCode = (code) => one('SELECT * FROM circles WHERE code = ?', text(code, 20).toUpperCase().replace(/[\s-]/g, '')) ?? fail(404, 'Δεν βρέθηκε παρέα με αυτή την πρόσκληση.');
   const membersOf = (id) => all(`SELECT ${PERSON} FROM circle_members c JOIN users u ON u.id = c.user_id WHERE c.circle_id = ? ORDER BY c.rowid`, id);
-  const readsOf = (id) => all(`SELECT ${BOOK}, b.work, m.user_id AS userId, m.rating, m.read_at AS readAt, m.times FROM circle_members c
+  const readsOf = (id) => all(`SELECT ${BOOK}, b.work, m.user_id AS userId, m.rating, m.read_at AS readAt, m.heard FROM circle_members c
     JOIN marks m ON m.user_id = c.user_id AND m.status = 'read' JOIN books b ON b.id = m.book_id WHERE c.circle_id = ? ORDER BY m.read_at`, id);
   const eraCounts = (reads) => {
     const works = new Map(reads.filter((r) => r.era).map((r) => [r.work, r.era]));
@@ -66,9 +66,10 @@ export function circleRoutes({ db, all, one, run, fail, text, whole, needUser, n
       const names = new Map(members.map((m) => [m.userId, m.name]));
       // Το κοινό διαβατήριο έχει μία σφραγίδα για κάθε έργο, με όσους το διάβασαν.
       const works = new Map();
-      for (const { work, userId, rating, readAt, times, ...book } of reads) {
+      for (const { work, userId, rating, readAt, heard, ...book } of reads) {
         const seen = works.get(work) ?? { ...book, status: 'read', readAt, who: [] };
-        if (!seen.who.some((w) => w.userId === userId)) seen.who.push({ userId, name: names.get(userId), rating, readAt });
+        if (!seen.who.some((w) => w.userId === userId)) seen.who.push({ userId, name: names.get(userId), rating, readAt, heard });
+        seen.heard = seen.who.every((w) => w.heard) ? 1 : 0; // τα ακουστικά μπαίνουν όταν το άκουσαν όλοι
         works.set(work, seen);
       }
       const stop = circle.stop_book && one(`SELECT ${BOOK}, b.work, b.description, ${STATS} FROM books b WHERE b.id = ?`, circle.stop_book);

@@ -5,6 +5,8 @@ import { ERAS } from './eras.js';
 const PATHS = {
   star: 'M12 2.6l2.9 6 6.5.9-4.7 4.6 1.1 6.5L12 17.5l-5.8 3.1 1.1-6.5L2.6 9.5l6.5-.9z',
   heart: 'M12 20.5C5 15.6 2.8 12.3 2.8 8.9 2.8 6.1 5 4.2 7.4 4.2c1.9 0 3.5 1 4.6 2.8 1.1-1.8 2.7-2.8 4.6-2.8 2.4 0 4.6 1.9 4.6 4.7 0 3.4-2.2 6.7-9.2 11.6z',
+  tablet: 'M6.500 2.500h11A1.500 1.500 0 0119 4v16a1.500 1.500 0 01-1.500 1.500h-11A1.500 1.500 0 015 20V4a1.500 1.500 0 011.500-1.500zM8.500 7h7M8.500 10.500h7M8.500 14h4M11 18.500h2',
+  ears: 'M4 17v-3.500a8 8 0 0116 0V17M4 15h3.500v6H5.500A1.500 1.500 0 014 19.500zM20 15h-3.500v6h2a1.500 1.500 0 001.500-1.500z',
   check: 'M4.5 12.5l5 5 10-11', plus: 'M12 5v14M5 12h14', search: 'M10.5 17a6.5 6.5 0 100-13 6.5 6.5 0 000 13zM15.5 15.5L20.5 20.5',
   home: 'M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z', time: 'M3 12h18M6 8v8M12 5v14M18 8v8', chat: 'M4 5h16v11H11l-5 4v-4H4z',
   image: 'M7 3h10a1.5 1.5 0 011.5 1.5v15A1.5 1.5 0 0117 21H7a1.5 1.5 0 01-1.5-1.5v-15A1.5 1.5 0 017 3zM6 17l4-4.5 3 3 2-2 3 3M14.5 8.5h.01',
@@ -41,7 +43,9 @@ export const demoTag = (p) => p.demo ? html`<span class="demo">δοκιμαστ�
 export const starsInput = (rating, legend, id) => html`<fieldset class="stars"><legend>${legend}</legend><span class="row">${Array.from({ length: 10 }, (_, i) => html`<label title="${i + 1}"><input type="radio" name="rating" value="${i + 1}" ${rating === i + 1 ? html`checked` : ''}>${icon('star', true)}<span class="sr">${i + 1} στα 10</span></label>`)}</span><output ${id && html`id="${id}"`}>${rating ? `${rating}/10` : 'Πάτα ένα αστέρι'}</output></fieldset>`;
 
 /** Πόσες φορές διαβάστηκε: πλην, αριθμός, συν. */
-export const timesInput = (times = 1) => html`<div class="times"><label for="times">Πόσες φορές το διάβασα</label><span><button type="button" data-step="-1" aria-label="Μία φορά λιγότερη">−</button><input id="times" name="times" type="number" inputmode="numeric" min="1" max="99" value="${times}"><button type="button" data-step="1" aria-label="Μία φορά περισσότερη">+</button></span></div>`;
+export const timesInput = (times = 1, heard = 0) => html`<div class="times"><label for="times">Πόσες φορές το ${heard ? 'άκουσα' : 'διάβασα'}</label><span><button type="button" data-step="-1" aria-label="Μία φορά λιγότερη">−</button><input id="times" name="times" type="number" inputmode="numeric" min="1" max="99" value="${times}"><button type="button" data-step="1" aria-label="Μία φορά περισσότερη">+</button></span></div>`;
+/** Πώς έφτασε σε μας η ιστορία: με τα μάτια ή με τα αυτιά. */
+export const howInput = (heard) => html`<fieldset class="how"><legend class="sr">Το διάβασα ή το άκουσα</legend>${[[0, 'book', 'Το διάβασα'], [1, 'ears', 'Το άκουσα']].map(([value, sign, name]) => html`<label><input type="radio" name="heard" value="${value}" ${heard === value ? html`checked` : ''}>${icon(sign)}${name}</label>`)}</fieldset>`;
 export function stepTimes(event) {
   const step = event.target.closest('[data-step]');
   if (!step) return;
@@ -56,12 +60,12 @@ export function stepTimes(event) {
 const starRow = (n) => n != null && html`<span class="star-row" role="img" aria-label="${n} στα 10">${Array.from({ length: 10 }, (_, i) => html`<span class="${i < n ? 'lit' : ''}">${icon('star', true)}</span>`)}<b>${n}</b></span>`;
 
 export function reviewCard(r, { withBook = true, me } = {}) {
-  const verb = r.status === 'want' ? 'θέλει να διαβάσει' : r.recommend ? 'προτείνει' : 'διάβασε';
+  const verb = r.status === 'want' ? 'θέλει να διαβάσει' : r.recommend ? 'προτείνει' : r.heard ? 'άκουσε' : 'διάβασε';
   return html`<li class="review">
     ${withBook && html`<a class="mini" href="/vivlia/${r.id}" tabindex="-1" aria-hidden="true">${cover(r)}</a>`}
     <div>
       <p class="who"><a class="person" href="/anagnostes/${r.username}">${avatar(r)}<b>${r.name}</b></a> ${withBook ? html`${verb} <a class="work" href="/vivlia/${r.id}">${r.title}</a>` : r.recommend ? html`<span class="rec">${icon('thumb')} Το προτείνει</span>` : ''}</p>
-      <p class="meta">${r.review ? score(r.rating) : starRow(r.rating)}<time>${ago(r.at)}</time>${demoTag(r)}</p>
+      <p class="meta">${r.review ? score(r.rating) : starRow(r.rating)}${r.heard > 0 && html`<span class="heard">${icon('ears')}Το άκουσε</span>`}<time>${ago(r.at)}</time>${demoTag(r)}</p>
       ${r.review && (r.spoiler ? html`<details class="spoiler"><summary>Αποκαλύπτει την πλοκή. Δείξε την κριτική</summary><p class="text">${r.review}</p></details>` : html`<p class="text">${r.review}</p>`)}
       ${(r.review || r.rating) && html`<button class="like" type="button" data-like="${r.markId}" aria-pressed="${r.liked ? 'true' : 'false'}" ${me && me.username === r.username ? html`disabled` : ''}>${icon('heart')}<span>${r.likes}</span><span class="sr"> άτομα ξεχώρισαν αυτή την κριτική</span></button>`}
     </div></li>`;

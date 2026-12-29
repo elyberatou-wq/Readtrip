@@ -38,7 +38,7 @@ export function sumUp(marks, period, { name, members }) {
   const [[topId, topN] = [], [, nextN] = []] = [...perEra].sort((a, b) => b[1] - a[1]);
   const best = books.filter((b) => b.rating).reduce((a, b) => (!a || b.rating >= a.rating ? b : a), null);
   return {
-    period: period.title, name, books, eras, best,
+    period: period.title, name, books, eras, best, heard: books.filter((b) => b.heard).length,
     top: topN >= 2 && topN !== nextN ? { era: ERA_BY_ID[topId], n: topN } : null, // σε ισοπαλία δεν υπάρχει «πιο πολύ»
     members: members?.map((m) => ({ name: m.name, hue: m.hue, n: books.filter((b) => b.who.some((w) => w.userId === m.userId)).length })).sort((a, b) => b.n - a.n),
   };

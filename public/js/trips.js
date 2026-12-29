@@ -1,6 +1,6 @@
 // Τα δύο κουμπιά της αρχικής: «Πρότεινέ μου ένα ταξίδι» και «Πρόσθεσε έναν σταθμό». Ανοίγουν σε παράθυρο πάνω από το ράφι.
 import { html, api, toast, query } from './lib.js';
-import { cover, starsInput, timesInput, stepTimes, eraOptions } from './parts.js';
+import { cover, starsInput, timesInput, howInput, stepTimes, eraOptions } from './parts.js';
 import { ERA_BY_ID } from './eras.js';
 import { stampHit } from './passport.js';
 import { arrivedNote } from './circles.js';
@@ -58,7 +58,7 @@ export function mountTrips(box, own) {
     turn += 1;
     now = { kind: 'ask' };
     body.innerHTML = html`<h2 id="trip-title">Πού ταξίδεψες αυτή τη φορά;</h2>
-      <label>Ποιο βιβλίο διάβασες;<input id="trip-find" type="search" autocomplete="off" placeholder="Τίτλος, συγγραφέας ή ISBN"></label><ul class="hits" aria-live="polite"></ul>`;
+      <label>Ποιο βιβλίο διάβασες ή άκουσες;<input id="trip-find" type="search" autocomplete="off" placeholder="Τίτλος, συγγραφέας ή ISBN"></label><ul class="hits" aria-live="polite"></ul>`;
     open();
     const input = body.querySelector('#trip-find');
     input.value = q;
@@ -86,35 +86,36 @@ export function mountTrips(box, own) {
     now = { kind: 'rate', id };
     const b = data.book;
     const before = data.mine?.status === 'read' ? data.mine : null;
+    const heard = typed?.heard ?? before?.heard ?? 0;
     body.innerHTML = html`<h2 id="trip-title">Πώς ήταν το ταξίδι;</h2><div class="offer">${cover(b, true)}<div><h3>${b.title}</h3><p class="muted">${b.author}</p>
-        ${before && html`<p>Το είχες ήδη διαβάσει, οπότε το μετράω άλλη μία φορά.</p>`}
-        <form>${starsInput(typed?.rating ?? before?.rating, 'Τα αστέρια σου')}${timesInput(typed?.times ?? (before ? Math.min(before.times + 1, 99) : 1))}<p class="actions"><button class="btn" type="submit">${before ? 'Αποθήκευση' : 'Βάλε σφραγίδα'}</button><button class="btn ghost" type="button" data-again>Άλλο βιβλίο</button></p></form></div></div>`;
+        ${before && html`<p>Το έχεις ήδη στο διαβατήριό σου, οπότε το μετράω άλλη μία φορά.</p>`}
+        <form>${howInput(heard)}${starsInput(typed?.rating ?? before?.rating, 'Τα αστέρια σου')}${timesInput(typed?.times ?? (before ? Math.min(before.times + 1, 99) : 1), heard)}<p class="actions"><button class="btn" type="submit">${before ? 'Αποθήκευση' : 'Βάλε σφραγίδα'}</button><button class="btn ghost" type="button" data-again>Άλλο βιβλίο</button></p></form></div></div>`;
     const form = body.querySelector('form');
     open();
     form.querySelector('input').focus();
     form.addEventListener('click', stepTimes);
-    form.addEventListener('change', (event) => { if (event.target.name === 'rating') form.querySelector('output').textContent = `${event.target.value}/10`; });
+    form.addEventListener('change', (event) => { if (event.target.name === 'heard') form.querySelector('[for=times]').textContent = `Πόσες φορές το ${event.target.value === '1' ? 'άκουσα' : 'διάβασα'}`; if (event.target.name === 'rating') form.querySelector('output').textContent = `${event.target.value}/10`; });
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       const submit = form.querySelector('[type=submit]');
       submit.disabled = true;
       const fields = new FormData(form);
-      const rating = Number(fields.get('rating')) || null; const times = Number(fields.get('times'));
+      const rating = Number(fields.get('rating')) || null; const times = Number(fields.get('times')); const listened = Number(fields.get('heard'));
       try {
-        const r = await api('PUT', `/books/${id}/mark`, { ...before, status: 'read', rating, times });
+        const r = await api('PUT', `/books/${id}/mark`, { ...before, status: 'read', rating, times, heard: listened });
         const isNew = b.era && !state.visited[b.era];
         state.visited = r.visited;
         changed = true;
-        if (!before || times > before.times) stampHit({ era: isNew && ERA_BY_ID[b.era], book: { id: b.id, title: b.title, rating, times } }, dialog);
-        finish(b, isNew, before, times, r.arrived);
+        if (!before || times > before.times) stampHit({ era: isNew && ERA_BY_ID[b.era], book: { id: b.id, title: b.title, rating, times, heard: listened } }, dialog);
+        finish({ ...b, heard: listened }, isNew, before, times, r.arrived);
       } catch (error) { trouble(error.message); submit.disabled = false; }
     });
   }
   function finish(b, isNew, before, times, arrived = []) {
     turn += 1;
-    now = { kind: 'finish', args: [{ id: b.id, title: b.title, era: b.era }, isNew, Boolean(before), times, arrived] };
+    now = { kind: 'finish', args: [{ id: b.id, title: b.title, era: b.era, heard: b.heard }, isNew, Boolean(before), times, arrived] };
     body.innerHTML = html`<h2 id="trip-title" tabindex="-1">${before ? 'Αποθηκεύτηκε' : b.era ? `Ταξίδεψες ${ERA_BY_ID[b.era].to}!` : 'Άλλο ένα ταξίδι!'}</h2>
-      <p>${before ? html`Έχεις διαβάσει το «${b.title}» ${times === 1 ? 'μία φορά' : `${times} φορές`}.` : isNew ? html`Το «${b.title}» σου έδωσε μια καινούργια εποχή και μια σφραγίδα βιβλίου.` : html`Το «${b.title}» μπήκε στο διαβατήριό σου με τη δική του σφραγίδα.`}</p>
+      <p>${before ? html`${b.heard ? 'Έχεις ακούσει' : 'Έχεις διαβάσει'} το «${b.title}» ${times === 1 ? 'μία φορά' : `${times} φορές`}.` : isNew ? html`Το «${b.title}» σου έδωσε μια καινούργια εποχή και μια σφραγίδα βιβλίου.` : html`Το «${b.title}» μπήκε στο διαβατήριό σου με τη δική του σφραγίδα.`}</p>
       ${arrived.length > 0 && html`<p><b>${arrivedNote(arrived)}</b></p>`}
       ${!b.era && html`<form class="inline" id="when"><label class="grow">Σε ποια εποχή γίνεται η ιστορία;<select name="era" required><option value="">Διάλεξε εποχή</option>${eraOptions()}</select></label><button class="btn ghost" type="submit">Χρωμάτισέ τη</button><p class="muted tiny">Αν δεν έχει συγκεκριμένη εποχή, άφησέ το κενό.</p></form>`}
       <p class="actions"><a class="btn" href="/taxidi">Δες το διαβατήριο</a><button class="btn ghost" type="button" data-again>Πρόσθεσε κι άλλον σταθμό</button></p>`;
@@ -155,7 +156,7 @@ export function mountTrips(box, own) {
       if (!dialog.open || !now) return {};
       const form = body.querySelector('form');
       if (now.kind === 'ask') return { trip: { ...now, q: body.querySelector('#trip-find').value } };
-      if (now.kind === 'rate' && form) { const f = new FormData(form); return { trip: { ...now, rating: Number(f.get('rating')) || null, times: Number(f.get('times')) || 1 } }; }
+      if (now.kind === 'rate' && form) { const f = new FormData(form); return { trip: { ...now, rating: Number(f.get('rating')) || null, times: Number(f.get('times')) || 1, heard: Number(f.get('heard')) } }; }
       return { trip: now };
     },
   };

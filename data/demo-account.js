@@ -25,6 +25,7 @@ export const DEMO_ACCOUNT = {
   ],
   before: [['Ο Καπετάν Μιχάλης', 7, 1, '', false], ['Μικρά Αγγλία', 9, 1, '', true], ['Maus', 10, 1, '', true], ['Φαρενάιτ 451', 8, 1, '', true]],
   recent: ['1984', 9, 1, '', true],
+  heard: ['Το νησί', 'Νορβηγικό δάσος', '1984'], // όσα άκουσε σε audiobook
   want: ['Δράκουλας', 'Σολάρις', 'Γκιακ'],
   follows: ['danai', 'iro', 'myrto'],
   circle: {

@@ -182,7 +182,7 @@ export function cards(s) {
       write(ctx, s.period, W / 2, 250, { size: 76, lines: 1, color: BRAND });
       write(ctx, String(n), W / 2, 350, { size: 400, lines: 1, lead: 0.95 });
       write(ctx, `${books(n)} ${group ? 'στο διαβατήριό μας' : 'στο διαβατήριό μου'}`, W / 2, 740, { size: 64, lines: 1 });
-      if (s.eras.length) write(ctx, `${group ? 'Ταξιδέψαμε' : 'Ταξίδεψα'} ${inEras(s.eras.length)}`, W / 2, 855, { size: 48, lines: 1, font: SANS });
+      if (s.eras.length) write(ctx, `${group ? 'Ταξιδέψαμε' : 'Ταξίδεψα'} ${inEras(s.eras.length)}${s.heard && !group ? `. ${s.heard === 1 ? 'Το ένα βιβλίο' : `Τα ${s.heard} βιβλία`} τα άκουσα`.replace('βιβλίο τα', 'βιβλίο το') : ''}`, W / 2, 855, { size: 48, lines: 1, font: SANS });
       shelf(ctx, s.eras, 1455);
       write(ctx, s.name, W / 2, 1525, { size: 44, lines: 1 });
       plate(ctx);
@@ -280,7 +280,7 @@ export function film(s) {
       sunny(ctx);
       at(ctx, W / 2, 0, { alpha: ease(t / 0.5) }, () => {
         write(ctx, s.period, 0, 560 - 40 * ease(t / 0.8), { size: 110, lines: 1, color: BRAND });
-        write(ctx, group ? 'διαβάσαμε μαζί' : 'διάβασα', 0, 690, { size: 84, lines: 1 });
+        write(ctx, group ? 'διαβάσαμε μαζί' : !s.heard ? 'διάβασα' : s.heard === n ? 'άκουσα' : 'διάβασα και άκουσα', 0, 690, { size: 84, lines: 1 });
       });
       at(ctx, W / 2, 970, { scale: 0.7 + 0.3 * ease((t - 0.6) / 0.5), alpha: ease((t - 0.6) / 0.4) }, () => write(ctx, `${n} ${books(n)}`, 0, -80, { size: 190, lines: 1 }));
       at(ctx, W / 2, 1230, { alpha: ease((t - 1.1) / 0.4) }, () => write(ctx, s.name, 0, 0, { size: 52, lines: 1, font: SANS }));

@@ -30,8 +30,8 @@ export function resetDemo(db, now = Date.now()) {
     const year = today.getFullYear() - (early ? 1 : 0);
     const from = new Date(year, 0, 4, 18).getTime();
     const to = Math.min(new Date(year, 11, 20, 18).getTime(), now - DAY);
-    const read = db.prepare(`INSERT INTO marks (user_id, book_id, status, rating, review, recommend, updated_at, read_at, times) VALUES (?1, ?2, 'read', ?3, ?4, ?5, ?6, ?6, ?7)`);
-    const add = ([title, rating, times, review, recommend], at) => read.run(me, bookId(title), rating, review, recommend ? 1 : 0, Math.round(at), times);
+    const read = db.prepare(`INSERT INTO marks (user_id, book_id, status, rating, review, recommend, updated_at, read_at, times, heard) VALUES (?1, ?2, 'read', ?3, ?4, ?5, ?6, ?6, ?7, ?8)`);
+    const add = ([title, rating, times, review, recommend], at) => read.run(me, bookId(title), rating, review, recommend ? 1 : 0, Math.round(at), times, D.heard.includes(title) ? 1 : 0);
     D.year.forEach((entry, i) => add(entry, from + ((to - from) * i) / (D.year.length - 1)));
     D.before.forEach((entry, i) => add(entry, from - (40 + 45 * i) * DAY));
     add(D.recent, now - DAY);

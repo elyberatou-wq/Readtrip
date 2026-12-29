@@ -10,3 +10,16 @@ export function placesFor(book) {
     { name: 'WorldCat', note: 'Βιβλιοθήκες σε όλο τον κόσμο', url: `https://search.worldcat.org/search?q=${book.isbn ? `bn:${enc(book.isbn)}` : enc(words)}` },
   ];
 }
+// Τα περισσότερα ηλεκτρονικά καταστήματα δεν δέχονται αναζήτηση μέσα από σύνδεσμο. Εκεί ανοίγει ο κατάλογος και ο τίτλος είναι έτοιμος για επικόλληση.
+const openBook = (book, note) => ({ name: 'Ανοικτή Βιβλιοθήκη', note, url: `https://www.openbook.gr/?s=${enc(book.title)}` });
+export const ebooksFor = (book) => [
+  openBook(book, 'Αναζήτηση σε δωρεάν και νόμιμα e-books'),
+  { name: 'Ηλεκτρονικό Αναγνωστήριο', note: 'Δωρεάν e-books από την Εθνική Βιβλιοθήκη, με εγγραφή. Αντιγράφεται ο τίτλος', url: 'https://ereading.nlg.gr/el/all-books-el', copy: book.title },
+  { name: 'Google Play Books', note: 'Αναζήτηση σε e-books επί πληρωμή', url: `https://play.google.com/store/search?q=${enc(`${book.title} ${book.author}`)}&c=books` },
+];
+export const audiobooksFor = (book) => [
+  openBook(book, 'Αναζήτηση σε δωρεάν ηχογραφήσεις και e-books'),
+  { name: 'Bookvoice', note: 'Κατάλογος επί πληρωμή. Αντιγράφεται ο τίτλος', url: 'https://bookvoice.gr/collections/all-books', copy: book.title },
+  { name: 'JukeBooks', note: 'Κατάλογος με συνδρομή. Αντιγράφεται ο τίτλος', url: 'https://jukebooks.gr/audiobooks', copy: book.title },
+  { name: 'eVivlio', note: 'Δωρεάν εφαρμογή του Υπουργείου Παιδείας, με κλασικά έργα', url: 'https://evivlio.gov.gr' },
+];

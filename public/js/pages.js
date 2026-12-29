@@ -5,7 +5,7 @@ import { ERAS, ERA_BY_ID } from './eras.js';
 import { wordmark } from './logo.js';
 import { eraHead } from './scenes.js';
 import { APP_NAME } from './config.js';
-import { placesFor } from './places.js';
+import { placesFor, ebooksFor, audiobooksFor } from './places.js';
 import { passport, mountPassport, eraStamp, stampHit } from './passport.js';
 import { tripDialog, mountTrips } from './trips.js';
 import { arrivedNote } from './circles.js';
@@ -114,7 +114,8 @@ async function loadOnline(section, q, known) {
 }
 
 /* ---------- Σελίδα βιβλίου ---------- */
-const NO_MARK = { status: null, rating: null, review: '', spoiler: 0, recommend: 0, times: 1 };
+const place = (p) => html`<li><a href="${p.url}" target="_blank" rel="noopener" ${p.copy && html`data-copy="${p.copy}"`}><b>${p.name}</b><span>${p.note}</span>${icon('out')}</a></li>`;
+const NO_MARK = { status: null, rating: null, review: '', spoiler: 0, recommend: 0, times: 1, heard: 0 };
 
 export async function book({ params }) {
   let data = await api('GET', `/books/${params.id}`);
@@ -143,10 +144,16 @@ export async function book({ params }) {
       <div class="columns">
         <section><h2>Κριτικές</h2><ul class="reviews" id="reviews"></ul></section>
         <section class="find-it"><h2>Πού θα το βρω</h2>
-          <ul class="links">${placesFor(b).map((p) => html`<li><a href="${p.url}" target="_blank" rel="noopener" ${p.copy && html`data-copy="${p.copy}"`}><b>${p.name}</b><span>${p.note}</span>${icon('out')}</a></li>`)}</ul>
+          <fieldset class="how formats"><legend class="sr">Μορφή</legend>${[['print', 'book', 'Βιβλίο'], ['ebook', 'tablet', 'E-book'], ['audio', 'ears', 'Audiobook']].map(([value, sign, name], i) => html`<label><input type="radio" name="format" value="${value}" ${i === 0 && html`checked`}>${icon(sign)}${name}</label>`)}</fieldset>
+          <div class="format print"><ul class="links">${placesFor(b).map(place)}</ul>
           <p class="muted tiny">Οι σύνδεσμοι ανοίγουν αναζήτηση. Το ${APP_NAME} δεν ξέρει αν υπάρχει διαθέσιμο αντίτυπο.</p>
           <h3>Το είδαν αναγνώστες</h3><ul class="sightings" id="sightings"></ul>
           <form id="saw" class="stack"><label>Βιβλιοπωλείο ή βιβλιοθήκη<input name="place" required maxlength="80"></label><label>Πόλη<input name="city" maxlength="60"></label><p class="form-error" role="alert"></p><button class="btn ghost" type="submit">Το είδα εδώ</button></form>
+          </div>
+          <div class="format ebook"><ul class="links">${ebooksFor(b).map(place)}</ul>
+          <p class="muted tiny">Οι σύνδεσμοι ανοίγουν αναζήτηση ή κατάλογο. Δεν έχουν όλα τα βιβλία e-book.</p></div>
+          <div class="format audio"><ul class="links">${audiobooksFor(b).map(place)}</ul>
+          <p class="muted tiny">Οι σύνδεσμοι ανοίγουν αναζήτηση ή κατάλογο. Δεν έχουν όλα τα βιβλία audiobook.</p></div>
         </section>
       </div>
       ${data.editions.length > 0 && html`<section><h2>Άλλες εκδόσεις του ίδιου έργου</h2>${bookGrid(data.editions)}</section>`}`,
@@ -161,7 +168,7 @@ export async function book({ params }) {
         const x = data.book;
         $('#stats').innerHTML = html`${x.average != null ? html`<p class="big">${decimal(x.average)}<small>στα 10</small></p>` : html`<p class="muted">Χωρίς βαθμό ακόμα</p>`}
           <div class="bars" role="img" aria-label="Πόσοι έδωσαν κάθε βαθμό: ${data.spread.map((n, i) => `${i + 1}: ${n}`).join(', ')}">${data.spread.map((n, i) => html`<span style="--h:${Math.round((n / max) * 100)}%"><i></i>${i + 1}</span>`)}</div>
-          <ul class="tally"><li>${count(x.readers, 'αναγνώστης', 'αναγνώστες')}</li><li>${count(x.recommended, 'το προτείνει', 'το προτείνουν')}</li><li>${count(x.wanted, 'το θέλει', 'το θέλουν')}</li></ul>`;
+          <ul class="tally"><li>${count(x.readers, 'αναγνώστης', 'αναγνώστες')}</li>${x.listeners > 0 && html`<li>${count(x.listeners, 'το άκουσε', 'το άκουσαν')}</li>`}<li>${count(x.recommended, 'το προτείνει', 'το προτείνουν')}</li><li>${count(x.wanted, 'το θέλει', 'το θέλουν')}</li></ul>`;
         const written = data.reviews.filter((r) => r.review || r.rating);
         const quiet = data.reviews.filter((r) => !r.review && !r.rating);
         $('#reviews').innerHTML = html`${written.map((r) => reviewCard(r, { withBook: false, me: state.me }))}${!written.length && html`<li class="muted">Καμία κριτική ακόμα. Βάλε τα πρώτα αστέρια.</li>`}
@@ -182,19 +189,20 @@ export async function book({ params }) {
         const fresh = Object.keys(state.visited).length > before;
         // Κάθε ανάγνωση αφήνει σφραγίδα, και η επανάληψη επίσης.
         const again = mine.status === 'read' && (old.status !== 'read' || mine.times > old.times);
-        if (again && stamps) stampHit({ era: fresh && ERA_BY_ID[b.era], book: { id: b.id, title: b.title, rating: mine.rating, times: mine.times } });
+        if (again && stamps) stampHit({ era: fresh && ERA_BY_ID[b.era], book: { id: b.id, title: b.title, rating: mine.rating, times: mine.times, heard: mine.heard } });
         return fresh;
       };
 
       const drawMine = () => {
         const read = mine.status === 'read'; const want = mine.status === 'want';
         $('#mine').innerHTML = html`<div class="choices">
-            <button class="btn ${read ? 'on' : 'ghost'}" type="button" data-status="read" aria-pressed="${String(read)}">${icon('check')} Το διάβασα</button>
+            <button class="btn ${read && !mine.heard ? 'on' : 'ghost'}" type="button" data-status="read" aria-pressed="${String(read && !mine.heard)}">${icon('check')} Το διάβασα</button>
+            <button class="btn ${read && mine.heard ? 'on' : 'ghost'}" type="button" data-status="heard" aria-pressed="${String(Boolean(read && mine.heard))}">${icon('ears')} Το άκουσα</button>
             <button class="btn ${want ? 'on' : 'ghost'}" type="button" data-status="want" aria-pressed="${String(want)}">${icon(want ? 'check' : 'plus')} Στη λίστα μου</button></div>
           <form id="review">
             ${starsInput(mine.rating, 'Η κριτική μου', 'given')}
             ${read && html`
-            ${timesInput(mine.times)}
+            ${timesInput(mine.times, mine.heard)}
             <label class="check"><input type="checkbox" name="recommend" ${mine.recommend ? html`checked` : ''}> Το προτείνω σε άλλους</label>
             <details class="words" ${mine.review ? html`open` : ''}><summary>Γράψε δύο λόγια</summary><div>
             <label><span class="sr">Κείμενο κριτικής, προαιρετικό</span><textarea name="review" rows="4" maxlength="4000" placeholder="Τι σου έμεινε;">${mine.review}</textarea></label>
@@ -206,14 +214,18 @@ export async function book({ params }) {
         const el = event.target.closest('[data-status]');
         if (!el || askLogin()) return;
         const previous = mine;
-        const status = mine.status === el.dataset.status ? null : el.dataset.status;
+        // «Το άκουσα» είναι κι αυτό διαβασμένο βιβλίο. Από το ένα στο άλλο αλλάζει μόνο ο τρόπος, και μένουν βαθμός και κριτική.
+        const heard = el.dataset.status === 'heard' ? 1 : 0;
+        const wanted = heard ? 'read' : el.dataset.status;
+        const swap = mine.status === 'read' && wanted === 'read' && mine.heard !== heard;
+        const status = mine.status === wanted && !swap ? null : wanted;
         el.disabled = true;
         try {
-          const stamped = await save(status === 'read' ? { status } : { ...NO_MARK, status });
+          const stamped = await save(status === 'read' ? { status, heard } : { ...NO_MARK, status });
           drawMine();
           $(`[data-status=${el.dataset.status}]`).focus();
-          const undo = previous.status === 'read' ? async () => { try { await save(previous, false); drawMine(); } catch (error) { toast(error.message); } } : null;
-          toast(arrived.length ? arrivedNote(arrived) : stamped ? `Νέα σφραγίδα: ταξίδεψες ${ERA_BY_ID[data.book.era].to}!` : status === 'read' ? 'Μπήκε στα διαβασμένα σου.' : status === 'want' ? 'Μπήκε στη λίστα σου.' : 'Αφαιρέθηκε.', undo);
+          const undo = previous.status === 'read' && !swap ? async () => { try { await save(previous, false); drawMine(); } catch (error) { toast(error.message); } } : null;
+          toast(arrived.length ? arrivedNote(arrived) : stamped ? `Νέα σφραγίδα: ταξίδεψες ${ERA_BY_ID[data.book.era].to}!` : swap ? (heard ? 'Σημειώθηκε ότι το άκουσες.' : 'Σημειώθηκε ότι το διάβασες.') : heard && status ? 'Μπήκε στο διαβατήριό σου, με ακουστικά.' : status === 'read' ? 'Μπήκε στα διαβασμένα σου.' : status === 'want' ? 'Μπήκε στη λίστα σου.' : 'Αφαιρέθηκε.', undo);
         } catch (error) { toast(error.message); el.disabled = false; }
       });
       // Ο βαθμός και η πρόταση αποθηκεύονται αμέσως, χωρίς να πειράζουν το κείμενο που γράφεται.
@@ -223,7 +235,7 @@ export async function book({ params }) {
         if (name === 'times') {
           const times = Math.min(99, Math.max(1, Math.round(Number(value)) || 1));
           event.target.value = times;
-          try { await save({ times }); toast(times === 1 ? 'Το διάβασες μία φορά.' : `Το διάβασες ${times} φορές.`); } catch (error) { toast(error.message); drawMine(); }
+          try { await save({ times }); toast(`Το ${mine.heard ? 'άκουσες' : 'διάβασες'} ${times === 1 ? 'μία φορά' : `${times} φορές`}.`); } catch (error) { toast(error.message); drawMine(); }
           return;
         }
         if (name !== 'rating' && name !== 'recommend') return;

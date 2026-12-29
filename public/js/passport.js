@@ -3,7 +3,7 @@
 import { html } from './lib.js';
 import { ERAS } from './eras.js';
 import { APP_NAME } from './config.js';
-import { avatar } from './parts.js';
+import { avatar, icon } from './parts.js';
 import { wordmark } from './logo.js';
 
 /** Ένα μικρό σχέδιο για κάθε εποχή, σε πλαίσιο 48x48. */
@@ -54,7 +54,7 @@ const firstVisits = (read) => read.reduce((seen, m) => (m.era && !(seen[m.era] <
 // Το σχήμα και το μελάνι βγαίνουν από το βιβλίο, ώστε η σφραγίδα που πέφτει να είναι ίδια με αυτή στο διαβατήριο.
 const bookLook = (m) => html`class="book-stamp form-${m.id % 4}" style="--ink-color:${INKS[m.id % 6]};--tilt:${TILT[(m.id * 3) % TILT.length] / 2.5}deg"`;
 const firstNames = (who) => who.map((w) => w.name.split(' ')[0]);
-const bookFace = (m) => html`<b>${m.title}</b><span>${m.who ? (m.who.length > 2 ? `${firstNames(m.who)[0]} και άλλοι ${m.who.length - 1}` : firstNames(m.who).join(', ')) : html`${day(m.readAt)}${m.rating && ` ★ ${m.rating}/10`}`}</span>${m.times > 1 && html`<em>×${m.times}<span class="sr"> φορές</span></em>`}`;
+const bookFace = (m) => html`${m.heard > 0 && html`<i>${icon('ears')}<span class="sr">Audiobook: </span></i>`}<b>${m.title}</b><span>${m.who ? (m.who.length > 2 ? `${firstNames(m.who)[0]} και άλλοι ${m.who.length - 1}` : firstNames(m.who).join(', ')) : html`${day(m.readAt)}${m.rating && ` ★ ${m.rating}/10`}`}</span>${m.times > 1 && html`<em>×${m.times}<span class="sr"> φορές</span></em>`}`;
 const bookStamp = (m) => html`<a ${bookLook(m)} href="/vivlia/${m.id}">${bookFace(m)}</a>`;
 const chunk = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 const LATIN = { Α: 'A', Β: 'V', Γ: 'G', Δ: 'D', Ε: 'E', Ζ: 'Z', Η: 'I', Θ: 'TH', Ι: 'I', Κ: 'K', Λ: 'L', Μ: 'M', Ν: 'N', Ξ: 'X', Ο: 'O', Π: 'P', Ρ: 'R', Σ: 'S', Τ: 'T', Υ: 'Y', Φ: 'F', Χ: 'CH', Ψ: 'PS', Ω: 'O' };

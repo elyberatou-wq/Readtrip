@@ -94,7 +94,10 @@ test('διάβασμα, βαθμός, κριτική, ταξίδι στον χρ
   assert.equal((await client()('PUT', `/api/books/${book.id}/mark`, { status: 'read' })).status, 401);
   assert.equal((await call('PUT', `/api/books/${book.id}/mark`, { status: 'read', rating: 11 })).status, 400);
   const saved = await call('PUT', `/api/books/${book.id}/mark`, { status: 'read', rating: 9, review: ' Υπέροχο ', recommend: true });
-  assert.deepEqual(saved.mine, { status: 'read', rating: 9, review: 'Υπέροχο', spoiler: 0, recommend: 1, times: 1 });
+  assert.deepEqual(saved.mine, { status: 'read', rating: 9, review: 'Υπέροχο', spoiler: 0, recommend: 1, times: 1, heard: 0 });
+  assert.equal((await call('PUT', `/api/books/${book.id}/mark`, { status: 'read', heard: 1 })).mine.heard, 1);
+  assert.equal((await call('GET', `/api/books/${book.id}`)).book.listeners, 1);
+  assert.equal((await call('PUT', `/api/books/${book.id}/mark`, { status: 'want', heard: 1 })).mine.heard, 0);
   assert.equal((await call('PUT', `/api/books/${book.id}/mark`, { status: 'read', rating: 9, times: 3 })).mine.times, 3);
   assert.equal((await call('PUT', `/api/books/${book.id}/mark`, { status: 'read', times: 0 })).status, 400);
   assert.equal((await call('GET', '/api/readers/kostas')).marks[0].times, 3);
