@@ -1,4 +1,4 @@
-// Γράφει τις τρεις μουσικές του βίντεο από το μηδέν: οι νότες είναι εδώ κάτω και ο ήχος υπολογίζεται με μαθηματικά, χωρίς ηχογραφήσεις άλλων.
+// Γράφει τις τέσσερις μουσικές του βίντεο από το μηδέν: οι νότες είναι εδώ κάτω και ο ήχος υπολογίζεται με μαθηματικά, χωρίς ηχογραφήσεις άλλων.
 // Τρέξιμο: node scripts/music.js (χρειάζεται ffmpeg, μόνο για όποιον θέλει να τις ξαναφτιάξει).
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,7 @@ const noise = () => { seed = (seed * 16807) % 2147483647; return (seed / 2147483
 /* ---------- Όργανα: καθένα επιστρέφει τα δείγματα μιας νότας ---------- */
 /** Χορδή που τσιμπάμε (Karplus-Strong): λίγος θόρυβος που γυρίζει και μαλακώνει. */
 function string(f, seconds, { soft = 0.5, ring = 0.996 } = {}) {
-  const out = new Float32Array(Math.round(seconds * RATE)); const size = RATE / f - 0.5; const n = Math.floor(size); const part = size - n;
+  const out = new Float32Array(Math.round(seconds * RATE)); const size = RATE / f - 0.5; const n = Math.ceil(size); const part = n - size;
   const loop = new Float32Array(n + 1); let low = 0;
   for (let i = 0; i <= n; i += 1) { low += (noise() - low) * soft; loop[i] = low; }
   let before = 0; let held = 0;
@@ -51,7 +51,7 @@ function brush(seconds, bright) {
 // Κάθε μέρος είναι μέτρα, κάθε μέτρο: συγχορδίες και μελωδία [νότα, διάρκεια σε χρόνους].
 const CHORDS = { F: ['F2', 'A3', 'C4', 'F4'], Dm: ['D2', 'A3', 'D4', 'F4'], Gm: ['G2', 'Bb3', 'D4', 'G4'], C7: ['C2', 'Bb3', 'C4', 'E4'], Bb: ['B2', 'Bb3', 'D4', 'F4'],
   C: ['C2', 'G3', 'C4', 'E4'], A7: ['A2', 'G3', 'C#4', 'E4'], D7: ['D2', 'F#3', 'C4', 'D4'], G7: ['G2', 'F3', 'B3', 'D4'], Em: ['E2', 'G3', 'B3', 'E4'], Dm7: ['D2', 'F3', 'A3', 'C4'],
-  D: ['D2', 'A3', 'D4', 'F#4'], Bm: ['B2', 'F#3', 'B3', 'D4'], G: ['G2', 'G3', 'B3', 'D4'], A: ['A2', 'E3', 'A3', 'C#4'] };
+  D: ['D2', 'A3', 'D4', 'F#4'], Bm: ['B2', 'F#3', 'B3', 'D4'], G: ['G2', 'G3', 'B3', 'D4'], A: ['A2', 'E3', 'A3', 'C#4'], Am: ['A2', 'A3', 'C4', 'E4'], E7: ['E2', 'G#3', 'D4', 'E4'] };
 CHORDS.Bb[0] = 'Bb1';
 const tune = (s) => s.split(' ').map((x) => { const [note, beats] = x.split(':'); return [note, Number(beats)]; });
 const PIECES = {
@@ -59,6 +59,10 @@ const PIECES = {
     a: [['F', 'C5:1 F5:1 A5:1'], ['Dm', 'A5:1.5 G5:.5 F5:1'], ['Gm', 'G5:1 Bb5:1 D6:1'], ['C7', 'C6:2 Bb5:1']],
     b: [['F', 'A5:1 Bb5:.5 A5:.5 F5:1'], ['Bb', 'D5:1 F5:1 Bb5:1'], ['Gm', 'A5:1 G5:1 D5:1'], ['C7', 'E5:2 C5:1']],
     end: [['Bb', 'D6:2 C6:1'], ['F', 'A5:2 F5:1'], ['C7', 'G5:1 A5:.5 G5:.5 E5:1'], ['F', 'F5:3']] },
+  kafe: { beats: 3, bar: 1.25,
+    a: [['Am', 'E5:.5 A5:.5 C6:.5 B5:.5 A5:1'], ['Dm', 'F5:.5 A5:.5 D6:1 C6:1'], ['E7', 'B5:.5 C6:.5 B5:.5 G#5:.5 E5:1'], ['Am', 'A5:2 E5:1']],
+    b: [['Dm', 'D6:1 C6:.5 B5:.5 A5:1'], ['Am', 'C6:1 B5:.5 A5:.5 E5:1'], ['E7', 'G#5:.5 B5:.5 D6:1 B5:1'], ['Am', 'C6:2 A5:1']],
+    end: [['F', 'A5:1 C6:1 F5:1'], ['Dm', 'A5:1 F5:1 D5:1'], ['E7', 'E5:.5 G#5:.5 B5:1 D6:1'], ['Am', 'A5:3']] },
   grammofono: { beats: 4, bar: 2.5, swing: true,
     a: [['C A7', 'E5:.5 G5:.5 A5:1 G5:.5 E5:.5 C#5:1'], ['D7 G7', 'D5:.5 F#5:.5 A5:1 B5:.5 A5:.5 G5:1']],
     b: [['Em A7', 'G5:1 B5:.5 G5:.5 A5:1.5 E5:.5'], ['Dm7 G7', 'F5:.5 A5:.5 C6:1 B5:.5 A5:.5 F5:1']],
@@ -70,7 +74,7 @@ const PIECES = {
 };
 
 function render(name, seconds) {
-  const p = PIECES[name]; const beat = p.bar / p.beats;
+  const p = PIECES[name]; const waltz = p.beats === 3; const beat = p.bar / p.beats;
   const parts = { 10: ['a', 'end'], 15: ['a', 'b', 'end'], 20: ['a', 'b', 'a', 'end'] }[seconds].map((k) => p[k]);
   const bars = parts.flat(); const size = seconds * RATE;
   const left = new Float32Array(size); const right = new Float32Array(size); const wet = new Float32Array(size);
@@ -85,7 +89,7 @@ function render(name, seconds) {
     let b = 0;
     for (const [note, beats] of tune(melody)) {
       const at = t + when(b); const f = hz(note); const long = when(b + beats) - when(b);
-      if (name === 'vals') put(accordion(f, long * 0.94), at, 0.62, 0.15, 0.35);
+      if (waltz) put(accordion(f, long * 0.94), at, 0.62, 0.15, 0.35);
       if (name === 'grammofono') put(piano(f, long + 0.9), at, 0.62, 0.1, 0.25);
       if (name === 'treno') {
         // Οι μεγάλες νότες παίζονται με τρέμολο, όπως στο μαντολίνο.
@@ -98,7 +102,7 @@ function render(name, seconds) {
       const [bass, ...notes] = CHORDS[chord].map(hz); const span = p.beats / names.length; const start = t + c * span * beat;
       const closing = last && c === names.length - 1;
       if (closing) { put(string(bass, 2.4, { soft: 0.2, ring: 0.998 }), start, 1.1, -0.1, 0.2); notes.forEach((f, i) => put(name === 'grammofono' ? piano(f, 2.4) : string(f, 2.4), start + i * 0.035, 0.42, -0.25, 0.35)); return; }
-      if (name === 'vals') {
+      if (waltz) {
         put(string(bass, 1.1, { soft: 0.2 }), start, 1.15, -0.1, 0.12);
         for (const k of [1, 2]) notes.forEach((f, i) => put(string(f, 0.7, { ring: 0.988 }), start + k * beat + i * 0.012, 0.36, -0.3, 0.25));
       }

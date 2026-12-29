@@ -3,6 +3,7 @@
 const FPS = 30;
 export const MUSIC = [
   { id: 'vals', name: 'Βαλς στο κατάστρωμα', about: 'ακορντεόν και κιθάρα' },
+  { id: 'kafe', name: 'Καφέ στη γωνία', about: 'γρήγορο βαλς με ακορντεόν' },
   { id: 'grammofono', name: 'Παλιό γραμμόφωνο', about: 'πιάνο με λίγο τρίξιμο' },
   { id: 'treno', name: 'Το τρένο των οκτώ', about: 'μαντολίνο που τρέχει' },
 ];
