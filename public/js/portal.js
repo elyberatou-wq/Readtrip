@@ -1,5 +1,5 @@
 // Η είσοδος σε μια εποχή: ένα βιβλίο ανοίγει, μπαίνουμε μέσα στη σελίδα του και τα χρόνια γυρίζουν ώσπου να φτάσουμε.
-// Κρατά περίπου δυόμισι δευτερόλεπτα, κόβεται με ένα πάτημα και δεν παίζει σε όποιον έχει ζητήσει λιγότερη κίνηση.
+// Κρατά λίγο πάνω από ένα δευτερόλεπτο, κόβεται με ένα πάτημα και δεν παίζει σε όποιον έχει ζητήσει λιγότερη κίνηση.
 import { html } from './lib.js';
 import { ERA_BY_ID } from './eras.js';
 import { scene, motif, eraGround } from './scenes.js';
@@ -87,30 +87,30 @@ export async function enterEra(era, { from, here, ready, before }) {
 
   const story = async () => {
     if (here) {
-      play(inside, [{ opacity: 0 }, { opacity: 1 }], { duration: 220 });
-      rush(6, 850);
-      await roll(850);
-      await wait(260);
+      play(inside, [{ opacity: 0 }, { opacity: 1 }], { duration: 110 });
+      rush(5, 480);
+      await roll(480);
+      await wait(110);
       return;
     }
     const tome = $('.tome'); const box = tome.getBoundingClientRect();
     const dx = (from ? from.x : innerWidth / 2) - innerWidth / 2; const dy = (from ? from.y : innerHeight / 2) - innerHeight / 2;
-    play($('.veil'), [{ opacity: 0 }, { opacity: 1 }], { duration: 240 });
+    play($('.veil'), [{ opacity: 0 }, { opacity: 1 }], { duration: 110, easing: 'ease-out' });
     // Κλειστό, το βιβλίο κάθεται στη μέση. Καθώς ανοίγει, πάει δεξιά για να χωρέσουν οι σελίδες.
-    play(tome, [{ opacity: 0, transform: `translate(${dx}px, ${dy}px) scale(.12) rotate(-12deg)` }, { opacity: 1, offset: 0.35 }, { opacity: 1, transform: 'none' }], { duration: 480 });
-    play($('.leafs'), [{ transform: 'translateX(0) rotateX(14deg)' }, { transform: 'translateX(50%) rotateX(6deg)' }], { duration: 620, delay: 400 });
-    [...el.querySelectorAll('.board.front, .folio-leaf:not(.last)')].reverse().forEach((leaf, i) => play(leaf, [{ transform: 'rotateY(0)' }, { transform: `rotateY(${-178 + i}deg)` }], { duration: 560, delay: 420 + i * 85 }));
+    play(tome, [{ opacity: 0, transform: `translate(${dx}px, ${dy}px) scale(.3) rotate(-8deg)` }, { opacity: 1, offset: 0.2 }, { opacity: 1, transform: 'none' }], { duration: 230, easing: 'cubic-bezier(.2, .7, .3, 1)' });
+    play($('.leafs'), [{ transform: 'translateX(0) rotateX(14deg)' }, { transform: 'translateX(50%) rotateX(6deg)' }], { duration: 300, delay: 70 });
+    [...el.querySelectorAll('.board.front, .folio-leaf:not(.last)')].reverse().forEach((leaf, i) => play(leaf, [{ transform: 'rotateY(0)' }, { transform: `rotateY(${-178 + i}deg)` }], { duration: 270, delay: 70 + i * 38 }));
     // Η δεξιά σελίδα είναι παράθυρο προς την εποχή, και το παράθυρο μεγαλώνει ώσπου να γεμίσει την οθόνη.
     const page = { left: box.left + box.width * 0.5 + box.width * 0.07, top: box.top + box.height * 0.06, width: box.width * 0.86, height: box.height * 0.88 };
     const hole = `inset(${page.top}px ${innerWidth - page.left - page.width}px ${innerHeight - page.top - page.height}px ${page.left}px round 3px)`;
-    play(inside, [{ opacity: 0, clipPath: hole }, { opacity: 1, clipPath: hole, offset: 0.2, easing: 'cubic-bezier(.7, 0, .3, 1)' }, { opacity: 1, clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: 760, delay: 860, easing: 'linear' });
-    play(tome, [{ opacity: 1, transform: 'none' }, { opacity: 1, offset: 0.7 }, { opacity: 0, transform: `translate(${-box.width * 1.4}px, 0) scale(3.6)` }], { duration: 610, delay: 1010, easing: 'cubic-bezier(.7, 0, .3, 1)', fill: 'forwards' });
-    play(plate, [{ opacity: 0, transform: 'scale(.55)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 1180 });
-    await wait(1030);
+    play(inside, [{ opacity: 0, clipPath: hole }, { opacity: 1, clipPath: hole, offset: 0.2, easing: 'cubic-bezier(.7, 0, .3, 1)' }, { opacity: 1, clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: 400, delay: 300, easing: 'linear' });
+    play(tome, [{ opacity: 1, transform: 'none' }, { opacity: 1, offset: 0.7 }, { opacity: 0, transform: `translate(${-box.width * 1.4}px, 0) scale(3.6)` }], { duration: 320, delay: 380, easing: 'cubic-bezier(.7, 0, .3, 1)', fill: 'forwards' });
+    play(plate, [{ opacity: 0, transform: 'scale(.55)' }, { opacity: 1, transform: 'none' }], { duration: 200, delay: 460 });
+    await wait(430);
     if (over) return;
-    rush(9, 950);
-    await roll(950);
-    await wait(230);
+    rush(7, 500);
+    await roll(500);
+    await wait(120);
   };
   await Promise.race([Promise.all([story(), ready]), skipped]);
   await ready;
@@ -122,8 +122,8 @@ export async function enterEra(era, { from, here, ready, before }) {
   el.classList.add('leaving');
   play($('.veil'), [{ opacity: 0 }], { duration: 1 });
   $('.tome')?.remove();
-  play(plate, [{ opacity: 0 }], { duration: 160 });
-  play(inside, head?.height ? [{ opacity: 1, clipPath: 'inset(0px 0px 0px 0px round 0px)' }, { opacity: 1, offset: 0.8 }, { opacity: 0, clipPath: `inset(${Math.max(0, head.top)}px ${Math.max(0, innerWidth - head.right)}px ${Math.max(0, innerHeight - head.bottom)}px ${Math.max(0, head.left)}px round 4px)` }] : [{ opacity: 1, clipPath: 'inset(0px 0px 0px 0px round 0px)' }, { opacity: 0, clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: head?.height ? 480 : 300 });
-  await wait(head?.height ? 480 : 300);
+  play(plate, [{ opacity: 0 }], { duration: 90 });
+  play(inside, head?.height ? [{ opacity: 1, clipPath: 'inset(0px 0px 0px 0px round 0px)' }, { opacity: 1, offset: 0.8 }, { opacity: 0, clipPath: `inset(${Math.max(0, head.top)}px ${Math.max(0, innerWidth - head.right)}px ${Math.max(0, innerHeight - head.bottom)}px ${Math.max(0, head.left)}px round 4px)` }] : [{ opacity: 1, clipPath: 'inset(0px 0px 0px 0px round 0px)' }, { opacity: 0, clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: head?.height ? 260 : 180 });
+  await wait(head?.height ? 260 : 180);
   end();
 }
