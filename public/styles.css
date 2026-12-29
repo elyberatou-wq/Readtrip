@@ -45,7 +45,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .top .wrap { display: flex; align-items: center; gap: 1.5rem; min-height: 64px; }
 .wordmark { display: block; } .brand { display: flex; align-items: center; gap: .5rem; flex: none; color: #8a1a1a; text-decoration: none; } .brand .wordmark { width: 128px; }
 .brand:hover { color: var(--brand-deep); }
-.top nav { display: flex; gap: .25rem; } .top nav a { color: var(--ink); text-decoration: none; padding: .5rem .7rem; border-radius: var(--r); font-weight: 500; }
+.top nav { display: flex; gap: .25rem; white-space: nowrap; } .top nav a { color: var(--ink); text-decoration: none; padding: .5rem .7rem; border-radius: var(--r); font-weight: 500; }
 .top nav a:hover { background: var(--brand-soft); } .top nav a[aria-current] { box-shadow: inset 0 -3px var(--brand); border-radius: 0; }
 .find { margin-left: auto; position: relative; flex: 0 1 300px; } .find .icon { position: absolute; left: .75rem; top: 50%; translate: 0 -50%; color: var(--muted); pointer-events: none; }
 .find input { width: 100%; height: 42px; border: 1.5px solid #b99873; border-radius: var(--r); padding: 0 .75rem 0 2.4rem; background: var(--card); color: var(--ink); }
@@ -276,3 +276,4 @@ section { display: grid; gap: 1.2rem; align-content: start; min-width: 0; }
 /* Βιβλίο, e-book ή audiobook στο «Πού θα το βρω» */
 .formats { flex-wrap: nowrap; gap: .4rem; margin-bottom: .75rem; } .formats label { flex: 1 1 auto; justify-content: center; gap: .35rem; padding: 0 .5rem; font-size: .95rem; white-space: nowrap; } .formats .icon { flex: none; width: 1.1em; height: 1.1em; }
 .format { display: none; } .find-it:has([value=print]:checked) .print, .find-it:has([value=ebook]:checked) .ebook, .find-it:has([value=audio]:checked) .audio { display: block; }
+@media (min-width: 721px) and (max-width: 800px) { .top nav a { padding: .5rem .28rem; font-size: .95rem; } }
