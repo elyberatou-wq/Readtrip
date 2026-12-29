@@ -16,7 +16,7 @@ const ROUTES = [
   ['/parees', circles], ['/parees/:id', circle], ['/prosklisi/:code', invite], ['/anaskopisi', recap], ['/prosthiki', pages.addBook], ['/rythmiseis', pages.settings],
 ].map(([path, page]) => ({ page, pattern: new RegExp(`^${path.replace(/:(\w+)/g, '(?<$1>[^/]+)')}/?$`) }));
 
-const NAV = [['/', 'Αρχική', 'home'], ['/vivlia', 'Βιβλία', 'book'], ['/taxidi', 'Ταξίδι', 'time'], ['/chat', 'Chat rooms', 'chat'], ['/anagnostes', 'Αναγνώστες', 'people'], ['/roi', 'Ροή', 'feed'], ['/parees', 'Παρέες', 'people']];
+const NAV = [['/', 'Αρχική', 'home'], ['/vivlia', 'Βιβλία', 'book'], ['/taxidi', 'Ταξίδι', 'time'], ['/parees', 'Παρέες', 'group'], ['/chat', 'Chat rooms', 'chat'], ['/anagnostes', 'Αναγνώστες', 'people'], ['/roi', 'Ροή', 'feed']];
 
 function drawMenus() {
   const here = location.pathname;
@@ -27,7 +27,7 @@ function drawMenus() {
     <form class="find" role="search" action="/vivlia"><label class="sr" for="find">Αναζήτηση βιβλίου</label>${icon('search')}<input id="find" name="q" type="search" placeholder="Τίτλος, συγγραφέας ή ISBN" autocomplete="off"></form>
     ${state.me ? html`<a class="self" href="/anagnostes/${state.me.username}" aria-label="Το προφίλ μου">${avatar(state.me)}</a>` : html`<a class="btn small" href="/syndesi">Σύνδεση</a>`}
   </div>${state.me?.demo ? html`<p class="demo-bar"><span>Βλέπεις έναν δοκιμαστικό λογαριασμό. Πάτα ό,τι θέλεις.</span> <button class="linky" type="button" data-own>Φτιάξε τον δικό σου</button></p>` : ''}`;
-  document.getElementById('tabs').innerHTML = html`${NAV.slice(0, 5).map(([p, name, i]) => html`<a href="${p}" ${current(p)}>${icon(i)}<span>${name}</span></a>`)}`;
+  document.getElementById('tabs').innerHTML = html`${NAV.slice(0, 6).map(([p, name, i]) => html`<a href="${p}" ${current(p)}>${icon(i)}<span>${name}</span></a>`)}`;
 }
 
 let turn = 0;

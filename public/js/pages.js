@@ -1,6 +1,6 @@
 // Οι σελίδες. Κάθε συνάρτηση φέρνει δεδομένα και επιστρέφει τίτλο, HTML και (αν χρειάζεται) mount για τα κουμπιά της.
 import { html, api, toast, ago, count, decimal, query } from './lib.js';
-import { icon, cover, bookGrid, bookCard, avatar, demoTag, reviewCard, timeline, eraShelf, sprig, vase, miniTimeline, centerTimeline, score, starsInput, timesInput, stepTimes, empty, eraOptions } from './parts.js';
+import { icon, cover, bookGrid, bookCard, avatar, demoTag, reviewCard, timeline, eraShelf, sprig, vase, miniTimeline, centerTimeline, score, starsInput, timesInput, stepTimes, empty, eraOptions, shareStrip } from './parts.js';
 import { ERAS, ERA_BY_ID } from './eras.js';
 import { APP_NAME } from './config.js';
 import { placesFor } from './places.js';
@@ -279,7 +279,7 @@ export async function journey({ query: params }) {
       ${timeline({ visited: state.visited, link: toEra, current: era?.id, label: 'Το ταξίδι μου στον χρόνο' })}
       <p class="legend"><span><i class="s0" style="background:#e8d3b1"></i>Δεν πήγα ακόμα</span><span><i style="background:#f1bd62"></i>1 βιβλίο</span><span><i style="background:#e89f3c"></i>2</span><span><i style="background:#dc7f33"></i>3</span><span><i style="background:#cb6233"></i>4 και πάνω</span></p>
       ${!era && mine.reader && passport('Το διαβατήριό μου')}
-      ${!era && mine.reader && html`<section class="onward"><a href="/anaskopisi"><b>Η ανασκόπησή μου</b><span>Η χρονιά σου σε εικόνες και βίντεο, για Instagram και TikTok</span></a><a href="/parees"><b>Ταξίδι με παρέα</b><span>Ένα κοινό διαβατήριο που το γεμίζετε μαζί</span></a></section>`}
+      ${!era && mine.reader && html`${mine.marks.some((m) => m.status === 'read') && shareStrip('Μοιράσου το διαβατήριό σου')}<section class="share-strip plain"><div><h2>Κοινό διαβατήριο με φίλους</h2><p>Το γεμίζετε μαζί, και γίνεται κι αυτό story και βίντεο.</p></div><p class="actions"><a class="btn ghost" href="/parees">Άνοιξε το κοινό διαβατήριο</a></p></section>`}
       ${era && read.length > 0 && html`<section><h2>Διάβασα από εδώ</h2>${bookGrid(read)}</section>`}
       ${pick}
       ${rest.length > 0 && html`<section><h2>Προτάσεις</h2>${bookGrid(rest)}</section>`}

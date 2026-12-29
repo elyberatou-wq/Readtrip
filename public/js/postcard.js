@@ -1,4 +1,4 @@
-// Ζωγραφίζει σε canvas τις εικόνες της ανασκόπησης (1080x1920, όσο ένα story) και γυρίζει το βίντεό της.
+// Ζωγραφίζει σε canvas τις εικόνες της ανασκόπησης (1080x1920, όσο ένα story) και γράφει το σενάριο για το βίντεό της.
 // Όλα γίνονται μέσα στον browser: τίποτα δεν ανεβαίνει στον server.
 import { ERAS } from './eras.js';
 import { MOTIFS, INKS, TILT } from './passport.js';
@@ -107,7 +107,7 @@ function bookCover(ctx, book, x, y, w, picture) {
     ctx.strokeStyle = GOLD; ctx.lineWidth = w * 0.009; box(ctx, w * 0.11, w * 0.07, w * 0.83, h - w * 0.14, w * 0.01); ctx.stroke();
     ctx.fillStyle = '#f8ebd2'; ctx.fillRect(w * 0.17, h * 0.15, w * 0.71, h * 0.46);
     ctx.strokeStyle = '#8a5a34'; ctx.lineWidth = w * 0.007; ctx.strokeRect(w * 0.195, h * 0.15 + w * 0.025, w * 0.66, h * 0.46 - w * 0.05);
-    const end = write(ctx, book.title, w * 0.525, h * 0.215, { size: w * 0.105, max: w * 0.58, lines: 4 });
+    const end = write(ctx, book.title, w * 0.525, h * 0.215, { size: w * 0.105, max: w * 0.58, lines: 3 });
     write(ctx, book.author, w * 0.525, Math.max(end + w * 0.03, h * 0.45), { size: w * 0.055, max: w * 0.58, lines: 2, font: SANS });
   }
   ctx.restore();
@@ -243,17 +243,24 @@ function stampGrid({ eras }) {
 /* ---------- Το βίντεο ---------- */
 const ease = (t) => 1 - (1 - Math.min(Math.max(t, 0), 1)) ** 3;
 const MAX_BOOKS = 14;
+/** Διάρκειες σε δευτερόλεπτα: όσες έχουν και οι μουσικές, ώστε εικόνα και ήχος να τελειώνουν μαζί. */
+const LENGTHS = [10, 15, 20];
+const BEAT = 0.625; // ένας χτύπος της μουσικής
 /** Το σενάριο: τίτλος, τα βιβλία ένα ένα, οι σφραγίδες, το ράφι και η υπογραφή. Το draw(t) ζωγραφίζει το δευτερόλεπτο t. */
 export function film(s) {
   const n = s.books.length; const group = Boolean(s.members);
   // Αν είναι πολλά, μένουν όσα πήραν τον μεγαλύτερο βαθμό, με τη σειρά που διαβάστηκαν.
   const chosen = new Set([...s.books].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0)).slice(0, MAX_BOOKS));
   const reel = s.books.filter((b) => chosen.has(b));
-  const beat = Math.min(0.9, Math.max(0.55, 5 / reel.length));
+  // Κάθε βιβλίο πέφτει πάνω στον ρυθμό: ένας χτύπος αν είναι πολλά, δύο αν είναι λίγα.
+  const beat = reel.length > 4 ? BEAT : 2 * BEAT;
+  const intro = 4 * BEAT; const outro = 6 * BEAT; const pile = Math.max(3, Math.ceil((reel.length * beat) / (2 * BEAT)) * 2) * BEAT;
   const grid = stampGrid(s);
-  const tick = Math.min(0.5, 3.2 / Math.max(grid.length, 1));
+  const length = LENGTHS.find((l) => l >= intro + pile + outro + (grid.length ? 3 * BEAT : 0)) ?? LENGTHS.at(-1);
+  const rest = length - intro - pile - outro; // ό,τι περισσεύει πάει στις σφραγίδες, ή στα βιβλία αν δεν έχουν εποχή
+  const tick = Math.min(BEAT, (rest - 1.3) / Math.max(grid.length, 1));
   const scenes = [
-    [2.4, (t) => {
+    [intro, (t) => {
       sunny(ctx);
       at(ctx, W / 2, 0, { alpha: ease(t / 0.5) }, () => {
         write(ctx, s.period, 0, 560 - 40 * ease(t / 0.8), { size: 110, lines: 1, color: BRAND });
@@ -262,7 +269,7 @@ export function film(s) {
       at(ctx, W / 2, 970, { scale: 0.7 + 0.3 * ease((t - 0.6) / 0.5), alpha: ease((t - 0.6) / 0.4) }, () => write(ctx, `${n} ${books(n)}`, 0, -80, { size: 190, lines: 1 }));
       at(ctx, W / 2, 1230, { alpha: ease((t - 1.1) / 0.4) }, () => write(ctx, s.name, 0, 0, { size: 52, lines: 1, font: SANS }));
     }],
-    [reel.length * beat + 0.7, (t) => {
+    [grid.length ? pile : pile + rest, (t) => {
       cloth(ctx);
       const now = Math.min(Math.floor(t / beat), reel.length - 1);
       reel.slice(0, now + 1).forEach((b, i) => {
@@ -276,12 +283,12 @@ export function film(s) {
       write(ctx, b.author, W / 2, end + 6, { size: 42, max: 820, lines: 1, font: SANS, color: '#efd6ab' });
       if (b.rating) stars(ctx, Math.round(b.rating), 1610);
     }],
-    grid.length && [grid.length * tick + 1.4, (t) => {
+    grid.length && [rest, (t) => {
       paper(ctx);
       write(ctx, `${group ? 'Ταξιδέψαμε' : 'Ταξίδεψα'} ${inEras(s.eras.length)}`, W / 2, 230, { size: 76, max: 900, lines: 2, color: BRAND });
       grid.forEach((p, i) => { const k = (t - 0.3 - i * tick) / 0.22; if (k > 0) stamp(ctx, p.era, p.x, p.y, p.size, { scale: 1.7 - 0.7 * ease(k), alpha: ease(k) }); });
     }],
-    [3.4, (t) => {
+    [outro, (t) => {
       sunny(ctx);
       shelf(ctx, s.eras, 1270, Math.floor(((t - 0.2) / 1.4) * Math.max(s.eras.length, 1)));
       write(ctx, 'Κάθε βιβλίο,', W / 2, 330, { size: 100, lines: 1 }); write(ctx, 'ένα ταξίδι στον χρόνο.', W / 2, 445, { size: 84, lines: 1, color: BRAND });
@@ -289,7 +296,6 @@ export function film(s) {
     }],
   ].filter(Boolean);
   let ctx;
-  const length = scenes.reduce((sum, [d]) => sum + d, 0);
   return {
     length,
     draw(context, t) {
@@ -298,36 +304,4 @@ export function film(s) {
       for (const [d, paint] of scenes) { if (left < d) { ctx.save(); paint(left); ctx.restore(); return; } left -= d; }
     },
   };
-}
-
-const FORMATS = ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
-/** Τι βίντεο ξέρει να γράφει αυτός ο browser. Προτιμάμε mp4, που το δέχονται όλα τα κοινωνικά δίκτυα. */
-export const videoFormat = () => (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream ? null : FORMATS.find((f) => MediaRecorder.isTypeSupported(f)) ?? null);
-
-/** Παίζει το σενάριο στο canvas και το γράφει την ίδια ώρα. Αν κρυφτεί η καρτέλα, περιμένει να ξαναφανεί. */
-export function record(canvas, movie, { progress, signal }) {
-  const type = videoFormat();
-  const ctx = canvas.getContext('2d');
-  movie.draw(ctx, 0);
-  const stream = canvas.captureStream(30);
-  const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 });
-  const parts = [];
-  return new Promise((resolve, reject) => {
-    let played = 0; let last = null; let frame;
-    const stop = () => { cancelAnimationFrame(frame); document.removeEventListener('visibilitychange', hide); stream.getTracks().forEach((track) => track.stop()); };
-    const step = (time) => {
-      if (last !== null) played += Math.min((time - last) / 1000, 0.1);
-      last = time;
-      movie.draw(ctx, played); progress(Math.min(played / movie.length, 1));
-      if (played >= movie.length) recorder.stop(); else frame = requestAnimationFrame(step);
-    };
-    const hide = () => { last = null; if (recorder.state === 'inactive') return; if (document.hidden) recorder.pause(); else recorder.resume(); };
-    document.addEventListener('visibilitychange', hide);
-    signal.addEventListener('abort', () => { stop(); if (recorder.state !== 'inactive') recorder.stop(); reject(signal.reason); });
-    recorder.ondataavailable = (event) => { if (event.data.size) parts.push(event.data); };
-    recorder.onerror = (event) => { stop(); reject(event.error ?? new Error('Η εγγραφή σταμάτησε.')); };
-    recorder.onstop = () => { stop(); resolve(new Blob(parts, { type: type.split(';')[0] })); };
-    recorder.start(500);
-    frame = requestAnimationFrame(step);
-  });
 }

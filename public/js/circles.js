@@ -1,6 +1,6 @@
 // Παρέες: κοινό διαβατήριο, κοινός επόμενος σταθμός και ιδιωτική κουβέντα, μόνο για όσους έχουν πρόσκληση.
 import { html, api, toast, count, query } from './lib.js';
-import { icon, avatar, cover, bookGrid, demoTag, timeline, miniTimeline, centerTimeline } from './parts.js';
+import { icon, avatar, cover, bookGrid, demoTag, timeline, miniTimeline, centerTimeline, shareLinks, shareStrip } from './parts.js';
 import { ERAS, ERA_BY_ID } from './eras.js';
 import { passport, mountPassport } from './passport.js';
 import { button, onSubmit } from './forms.js';
@@ -15,7 +15,7 @@ export async function circles() {
   const { circles: list } = state.me ? await api('GET', '/circles') : { circles: [] };
   return {
     title: 'Παρέες',
-    body: html`<h1>Ταξίδι με παρέα</h1><p class="lead">Μάζεψε φίλους ή τη λέσχη ανάγνωσής σου. Ό,τι διαβάζει ο καθένας σφραγίζει το κοινό διαβατήριο, και μιλάτε στο δικό σας chat room.</p>
+    body: html`<h1>Κοινό διαβατήριο με φίλους</h1><p class="lead">Φτιάξε παρέα με φίλους ή με τη λέσχη ανάγνωσής σου. Ό,τι διαβάζει ο καθένας σφραγίζει το κοινό σας διαβατήριο. Το μοιράζεστε σε story ή βίντεο, και μιλάτε στο δικό σας chat room.</p>
       ${list.length > 0 && html`<ul class="circles">${list.map((c) => html`<li><a href="/parees/${c.id}"><b>${c.name}</b>${faces(c.members)}<span class="muted">${count(c.members.length, 'μέλος', 'μέλη')}, ${erasOf(c.visited)}</span>${miniTimeline(c.visited)}${c.stop && html`<span>Επόμενος σταθμός: ${c.stop}</span>`}</a></li>`)}</ul>`}
       ${state.me ? html`<div class="two-forms"><form class="stack" id="make"><h2>Φτιάξε παρέα</h2><label>Όνομα παρέας<input name="name" required maxlength="50" placeholder="π.χ. Η λέσχη της Κυριακής"></label><p class="form-error" role="alert"></p><button class="btn" type="submit">Φτιάξε παρέα</button></form>
         <form class="stack" id="enter"><h2>Έχεις πρόσκληση;</h2><label>Κωδικός πρόσκλησης<input name="code" required maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="8 γράμματα και αριθμοί"></label><p class="form-error" role="alert"></p><button class="btn ghost" type="submit">Μπες στην παρέα</button></form></div>`
@@ -53,11 +53,12 @@ export async function circle({ params }) {
   return {
     title: c.name, className: 'circle',
     body: html`<header class="circle-head"><div><p class="muted"><a href="/parees">Παρέες</a></p><h1>${c.name}</h1><p class="with">${faces(d.members)}<span>${d.members.map((m) => m.name).join(', ')}</span></p></div>
-        <p class="actions"><button class="btn" type="button" id="invite" aria-expanded="false">Κάλεσε κάποιον</button><a class="btn ghost" href="/anaskopisi?parea=${c.id}">Μοιράσου το ταξίδι</a></p></header>
+        <p class="actions">${d.marks.length > 0 && shareLinks(c.id)}<button class="btn ghost" type="button" id="invite" aria-expanded="false">Κάλεσε κάποιον</button></p></header>
       <section class="missing" id="invitation" hidden><label class="grow">Στείλε αυτόν τον σύνδεσμο<input readonly value="${link}"></label><button class="btn" type="button" id="copy">Αντιγραφή</button><p class="muted">Ή δώσε τον κωδικό <b class="code">${c.code}</b>. Όποιος τον έχει μπορεί να μπει.</p></section>
       <section><h2>${Object.keys(d.visited).length ? `Έχετε ταξιδέψει μαζί σε ${erasOf(d.visited)}` : 'Το κοινό ταξίδι ξεκινά με το πρώτο βιβλίο'}</h2>${timeline({ visited: d.visited, link: (id) => `/vivlia?era=${id}`, label: `Το κοινό ταξίδι: ${c.name}` })}</section>
       <div class="circle-main"><section id="stop" aria-live="polite"></section><section><h2>Η κουβέντα μας</h2>${chatBox(about)}</section></div>
       ${passport(`Κοινό διαβατήριο: ${c.name}`)}
+      ${d.marks.length > 0 && shareStrip('Μοιραστείτε το κοινό διαβατήριο', c.id)}
       <section><h2>Τι έφερε ο καθένας</h2><ul class="people">${d.members.map((m) => html`<li><a class="who" href="/anagnostes/${m.username}">${avatar(m)}<span><b>${m.name}</b><span class="muted">${count(m.books, 'βιβλίο', 'βιβλία')}, ${count(Object.keys(m.visited).length, 'εποχή', 'εποχές')}</span></span></a>${miniTimeline(m.visited)}<p class="tags">${demoTag(m)}</p></li>`)}</ul></section>
       ${d.done.length > 0 && html`<section><h2>Σταθμοί που φτάσαμε μαζί</h2>${bookGrid(d.done)}</section>`}
       <p><button class="linky" type="button" id="leave">Φύγε από την παρέα</button></p>`,

@@ -7,6 +7,9 @@ const PATHS = {
   heart: 'M12 20.5C5 15.6 2.8 12.3 2.8 8.9 2.8 6.1 5 4.2 7.4 4.2c1.9 0 3.5 1 4.6 2.8 1.1-1.8 2.7-2.8 4.6-2.8 2.4 0 4.6 1.9 4.6 4.7 0 3.4-2.2 6.7-9.2 11.6z',
   check: 'M4.5 12.5l5 5 10-11', plus: 'M12 5v14M5 12h14', search: 'M10.5 17a6.5 6.5 0 100-13 6.5 6.5 0 000 13zM15.5 15.5L20.5 20.5',
   home: 'M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z', time: 'M3 12h18M6 8v8M12 5v14M18 8v8', chat: 'M4 5h16v11H11l-5 4v-4H4z',
+  image: 'M7 3h10a1.5 1.5 0 011.5 1.5v15A1.5 1.5 0 0117 21H7a1.5 1.5 0 01-1.5-1.5v-15A1.5 1.5 0 017 3zM6 17l4-4.5 3 3 2-2 3 3M14.5 8.5h.01',
+  film: 'M7 3h10a1.5 1.5 0 011.5 1.5v15A1.5 1.5 0 0117 21H7a1.5 1.5 0 01-1.5-1.5v-15A1.5 1.5 0 017 3zM10 8.7l5 3.3-5 3.3z',
+  group: 'M5 4.5h10.5A1.5 1.5 0 0117 6v13.5H6.5A1.5 1.5 0 015 18zM19.5 7v14.5H9M11 14.5s-3-1.8-3-3.7a1.6 1.6 0 013-.8 1.6 1.6 0 013 .8c0 1.9-3 3.7-3 3.7z',
   people: 'M9 11.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.8a3.5 3.5 0 010 6.4M18 14.5c2.2.8 3.5 2.8 3.5 5.5',
   feed: 'M5 5h14M5 12h14M5 19h9', book: 'M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3zM5 17a3 3 0 013-3h11', out: 'M7 17L17 7M9 7h8v8', thumb: 'M7 11l4-7.5c1.5 0 2.5 1 2.5 2.5V9.5h5a2 2 0 012 2.3l-1.1 6.5a2 2 0 01-2 1.7H7zM3.5 11H7v9H3.5z',
 };
@@ -104,3 +107,7 @@ export const empty = (title, body, action) => html`<div class="empty"><h2>${titl
 export const loading = html`<div class="loading" role="status"><span class="sr">Φορτώνει</span></div>`;
 
 export const eraOptions = (selected) => ERAS.map((e) => html`<option value="${e.id}" ${e.id === selected ? html`selected` : ''}>${e.name}</option>`);
+
+/** Οι δύο τρόποι να μοιραστεί κάποιος το διαβατήριό του, ή το κοινό μιας παρέας. */
+export const shareLinks = (parea) => { const to = `/anaskopisi${parea ? `?parea=${parea}` : ''}`; return html`<a class="btn" href="${to}">${icon('image')}Story για Instagram</a><a class="btn" href="${to}#video">${icon('film')}Βίντεο για TikTok</a>`; };
+export const shareStrip = (title, parea) => html`<section class="share-strip"><div><h2>${title}</h2><p>Βγαίνει έτοιμο, στο μέγεθος του κινητού.</p></div><p class="actions">${shareLinks(parea)}</p></section>`;
