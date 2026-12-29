@@ -6,7 +6,7 @@ import { APP_NAME } from './config.js';
 import { avatar } from './parts.js';
 
 /** Ένα μικρό σχέδιο για κάθε εποχή, σε πλαίσιο 48x48. */
-const MOTIFS = {
+export const MOTIFS = {
   ancient: 'M6 18L24 7l18 11zM8 22h32M12 22v15M20 22v15M28 22v15M36 22v15M7 41h34M10 37h28',
   middle: 'M24 4v7M21 7h6M15 22a9 9 0 0118 0M13 22h22v19H13zM6 41V29h7M35 29h7v12M5 41h38M21 41v-8a3 3 0 016 0v8M19 27h2M27 27h2',
   1500: 'M7 33h34l-5 8H13zM24 33V6M24 9c9 2 12 9 11 19H24M24 12c-7 2-11 8-11 16h11M24 6l6 2-6 2M4 45c4-3 6 0 10 0s6-3 10 0 6 0 10 0 6-3 10 0',
@@ -34,8 +34,8 @@ const SHAPES = [
   html`<ellipse cx="80" cy="80" rx="75" ry="63"/><ellipse cx="80" cy="80" rx="69" ry="57" stroke-width="1.4"/>`,
   html`<rect x="8" y="8" width="144" height="144" rx="3" stroke-dasharray="1 8" stroke-width="6" stroke-linecap="round"/><rect x="17" y="17" width="126" height="126" stroke-width="1.6"/>`,
 ];
-const TILT = [-9, 6, -4, 11, -7, 4, -12, 8, -3, 10, -6];
-const INKS = ['#7a2323', '#575a22', '#a9452a', '#6b3049', '#8f5a12', '#4b2c1e'];
+export const TILT = [-9, 6, -4, 11, -7, 4, -12, 8, -3, 10, -6];
+export const INKS = ['#7a2323', '#575a22', '#a9452a', '#6b3049', '#8f5a12', '#4b2c1e'];
 const day = (time) => new Date(time).toLocaleDateString('el', { day: 'numeric', month: 'numeric', year: 'numeric' });
 
 /** Η μεγάλη σφραγίδα μιας εποχής. Χωρίς ημερομηνία μένει ένα άδειο περίγραμμα. */
@@ -52,25 +52,29 @@ const firstVisits = (read) => read.reduce((seen, m) => (m.era && !(seen[m.era] <
 
 // Το σχήμα και το μελάνι βγαίνουν από το βιβλίο, ώστε η σφραγίδα που πέφτει να είναι ίδια με αυτή στο διαβατήριο.
 const bookLook = (m) => html`class="book-stamp form-${m.id % 4}" style="--ink-color:${INKS[m.id % 6]};--tilt:${TILT[(m.id * 3) % TILT.length] / 2.5}deg"`;
-const bookFace = (m) => html`<b>${m.title}</b><span>${day(m.readAt)}${m.rating && ` ★ ${m.rating}/10`}</span>${m.times > 1 && html`<em>×${m.times}<span class="sr"> φορές</span></em>`}`;
+const firstNames = (who) => who.map((w) => w.name.split(' ')[0]);
+const bookFace = (m) => html`<b>${m.title}</b><span>${m.who ? (m.who.length > 2 ? `${firstNames(m.who)[0]} και άλλοι ${m.who.length - 1}` : firstNames(m.who).join(', ')) : html`${day(m.readAt)}${m.rating && ` ★ ${m.rating}/10`}`}</span>${m.times > 1 && html`<em>×${m.times}<span class="sr"> φορές</span></em>`}`;
 const bookStamp = (m) => html`<a ${bookLook(m)} href="/vivlia/${m.id}">${bookFace(m)}</a>`;
 const chunk = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 const LATIN = { Α: 'A', Β: 'V', Γ: 'G', Δ: 'D', Ε: 'E', Ζ: 'Z', Η: 'I', Θ: 'TH', Ι: 'I', Κ: 'K', Λ: 'L', Μ: 'M', Ν: 'N', Ξ: 'X', Ο: 'O', Π: 'P', Ρ: 'R', Σ: 'S', Τ: 'T', Υ: 'Y', Φ: 'F', Χ: 'CH', Ψ: 'PS', Ω: 'O' };
 const latin = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase().replace(/[Α-Ω]/g, (c) => LATIN[c] ?? c).replace(/[^A-Z0-9]+/g, '<');
 
 /** Οι σελίδες του διαβατηρίου με τη σειρά, ξεκινώντας από το εξώφυλλο. */
-function pagesOf({ reader, marks, isMe }) {
+function pagesOf({ reader, marks, isMe, circle, members }) {
   const read = marks.filter((m) => m.status === 'read').sort((a, b) => a.readAt - b.readAt);
   const visits = firstVisits(read);
   const done = Object.keys(visits).length;
-  const line = `P<${latin(APP_NAME)}<<${latin(reader.username)}`.padEnd(34, '<').slice(0, 34);
+  const line = `P<${latin(APP_NAME)}<<${latin(circle ? circle.name : reader.username)}`.padEnd(34, '<').slice(0, 34);
   const pages = [
-    { name: 'Εξώφυλλο', kind: 'front', body: html`<div class="gilt"><span>${APP_NAME}</span><svg viewBox="0 0 120 120" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.500" stroke-linejoin="round" stroke-linecap="round"><circle cx="60" cy="60" r="52"/><circle cx="60" cy="60" r="46" stroke-width="1"/><path d="M60 44c-9-7-19-8-29-6v38c10-2 20-1 29 6 9-7 19-8 29-6V38c-10-2-20-1-29 6zM60 44v38M38 48c5-1 10 0 15 3M38 57c5-1 10 0 15 3M82 48c-5-1-10 0-15 3M82 57c-5-1-10 0-15 3"/></g></svg><b>Διαβατήριο<br>αναγνώστη</b></div>` },
-    { name: 'Στοιχεία', kind: 'identity', body: html`<h3>Στοιχεία κατόχου</h3><div class="holder"><span class="photo">${avatar(reader)}</span><dl>
+    { name: 'Εξώφυλλο', kind: 'front', body: html`<div class="gilt"><span>${APP_NAME}</span><svg viewBox="0 0 120 120" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.500" stroke-linejoin="round" stroke-linecap="round"><circle cx="60" cy="60" r="52"/><circle cx="60" cy="60" r="46" stroke-width="1"/><path d="M60 44c-9-7-19-8-29-6v38c10-2 20-1 29 6 9-7 19-8 29-6V38c-10-2-20-1-29 6zM60 44v38M38 48c5-1 10 0 15 3M38 57c5-1 10 0 15 3M82 48c-5-1-10 0-15 3M82 57c-5-1-10 0-15 3"/></g></svg><b>${circle ? html`Κοινό<br>διαβατήριο` : html`Διαβατήριο<br>αναγνώστη`}</b></div>` },
+    circle ? { name: 'Στοιχεία', kind: 'identity', body: html`<h3>Στοιχεία παρέας</h3><div class="holder"><span class="photo crowd">${members.slice(0, 6).map(avatar)}</span><dl>
+        <div><dt>Όνομα</dt><dd>${circle.name}</dd></div><div><dt>Μέλη</dt><dd>${members.length > 5 ? `${firstNames(members).slice(0, 4).join(', ')} και άλλοι ${members.length - 4}` : firstNames(members).join(', ')}</dd></div>
+        <div><dt>Ημερομηνία έκδοσης</dt><dd>${day(circle.since)}</dd></div><div><dt>Ταξίδια</dt><dd>${read.length}</dd></div><div><dt>Εποχές</dt><dd>${done} από τις ${ERAS.length}</dd></div></dl></div>
+        <p class="wish">Κάθε βιβλίο που διαβάζει ένα μέλος σφραγίζεται για όλη την παρέα.</p><p class="machine" aria-hidden="true">${line}</p>` } : { name: 'Στοιχεία', kind: 'identity', body: html`<h3>Στοιχεία κατόχου</h3><div class="holder"><span class="photo">${avatar(reader)}</span><dl>
         <div><dt>Όνομα</dt><dd>${reader.name}</dd></div>${reader.city && html`<div><dt>Πόλη</dt><dd>${reader.city}</dd></div>`}
         <div><dt>Ημερομηνία έκδοσης</dt><dd>${day(reader.since)}</dd></div><div><dt>Ταξίδια</dt><dd>${read.length}</dd></div><div><dt>Εποχές</dt><dd>${done} από τις ${ERAS.length}</dd></div></dl></div>
         <p class="wish">Ο κάτοχος μπορεί να ταξιδεύει ελεύθερα σε κάθε εποχή, αρκεί να έχει διαβάσει ένα βιβλίο.</p><p class="machine" aria-hidden="true">${line}</p>` },
-    ...chunk(ERAS, 5).map((eras) => ({ name: 'Εποχές', kind: 'eras', body: html`<h3>Εποχές</h3><ul>${eras.map((e) => html`<li><a href="/taxidi?epoxi=${e.id}" aria-label="${e.name}: ${visits[e.id] ? `σφραγίδα από ${day(visits[e.id])}` : 'χωρίς σφραγίδα ακόμα'}">${eraStamp(e, { at: visits[e.id] })}</a></li>`)}</ul>` })),
+    ...chunk(ERAS, 5).map((eras) => ({ name: 'Εποχές', kind: 'eras', body: html`<h3>Εποχές</h3><ul>${eras.map((e) => html`<li><a href="${circle ? `/vivlia?era=${e.id}` : `/taxidi?epoxi=${e.id}`}" aria-label="${e.name}: ${visits[e.id] ? `σφραγίδα από ${day(visits[e.id])}` : 'χωρίς σφραγίδα ακόμα'}">${eraStamp(e, { at: visits[e.id] })}</a></li>`)}</ul>` })),
     ...(read.length ? chunk(read, 8) : [[]]).map((list) => ({ name: 'Ταξίδια', kind: 'trips', body: html`<h3>Ταξίδια</h3>${list.length ? html`<ul>${list.map((m) => html`<li>${bookStamp(m)}</li>`)}</ul>`
       : html`<p class="wish">${isMe ? 'Εδώ θα μπαίνει μια σφραγίδα για κάθε βιβλίο που διαβάζεις.' : 'Καμία σφραγίδα ακόμα.'}</p>${isMe && html`<a class="btn small" href="/vivlia">Βρες το πρώτο</a>`}`}` })),
   ];
@@ -161,7 +165,7 @@ export function mountPassport(box, data, own) {
 
 /** Η στιγμή που πέφτουν οι σφραγίδες: πρώτα η μεγάλη, αν η εποχή είναι καινούργια, και μετά η μικρή του βιβλίου. */
 let clearHits = () => {};
-export function stampHit({ era = null, book }, parent = document.body) {
+export function stampHit({ era = null, book = null }, parent = document.body) {
   clearHits();
   const el = document.createElement('div');
   parent.append(el);
@@ -176,5 +180,5 @@ export function stampHit({ era = null, book }, parent = document.body) {
   };
   if (!era) { small(); return; }
   el.innerHTML = html`<div class="stamp-hit">${eraStamp(era, { at: Date.now() })}</div>`;
-  timers.push(setTimeout(small, 1900));
+  timers.push(setTimeout(book ? small : clearHits, 1900));
 }

@@ -13,7 +13,7 @@ const PATHS = {
 export const icon = (name, solid) => html`<svg class="icon ${solid ? 'solid' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;
 
 const HUES = 6;
-const hueOf = (text) => [...text].reduce((sum, c) => (sum * 31 + c.codePointAt(0)) % 9973, 7) % HUES;
+export const hueOf = (text) => [...text].reduce((sum, c) => (sum * 31 + c.codePointAt(0)) % 9973, 7) % HUES;
 
 /** Αν δεν υπάρχει φωτογραφία, το εξώφυλλο σχεδιάζεται σαν παλιό πανόδετο βιβλίο με ετικέτα. */
 export function cover(book, eager) {
@@ -30,7 +30,7 @@ export const bookCard = (b) => html`<li class="book-card"><a href="/vivlia/${b.i
   <span class="m">${score(b.average)}${b.publisher && html`<span class="pub">${b.publisher}${b.editionYear && html`, ${b.editionYear}`}</span>`}</span></a></li>`;
 export const bookGrid = (books) => html`<ul class="grid">${books.map(bookCard)}</ul>`;
 
-const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').normalize('NFD').replace(/\p{M}/gu, '').toUpperCase();
+export const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').normalize('NFD').replace(/\p{M}/gu, '').toUpperCase();
 export const avatar = (p) => html`<span class="avatar hue-${p.hue}" aria-hidden="true">${initials(p.name)}</span>`;
 export const demoTag = (p) => p.demo ? html`<span class="demo">δοκιμαστικό προφίλ</span>` : '';
 
@@ -77,7 +77,7 @@ export function timeline({ visited = {}, link, current, label }) {
   })}</ol></div>`;
 }
 /** Το ράφι της αρχικής: κάθε εποχή είναι μια ράχη που χρωματίζεται όταν διαβάσεις βιβλίο της. Χωρίς visited φαίνονται όλες χρωματιστές. */
-const HEIGHTS = [88, 74, 95, 81, 100, 70, 86, 93, 77, 98, 83, 72, 91, 80, 96, 75, 89, 82, 94];
+export const HEIGHTS = [88, 74, 95, 81, 100, 70, 86, 93, 77, 98, 83, 72, 91, 80, 96, 75, 89, 82, 94];
 export function eraShelf({ visited, link, current, label }) {
   return html`<div class="timeline-scroll"><ol class="spines" aria-label="${label}">${ERAS.map((e, i) => {
     const n = visited ? visited[e.id] ?? 0 : 0;
@@ -102,3 +102,5 @@ export function centerTimeline(box) {
 
 export const empty = (title, body, action) => html`<div class="empty"><h2>${title}</h2><p>${body}</p>${action}</div>`;
 export const loading = html`<div class="loading" role="status"><span class="sr">Φορτώνει</span></div>`;
+
+export const eraOptions = (selected) => ERAS.map((e) => html`<option value="${e.id}" ${e.id === selected ? html`selected` : ''}>${e.name}</option>`);

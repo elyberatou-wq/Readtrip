@@ -1,5 +1,6 @@
 // Ο κατάλογος: τοπική αναζήτηση, και ζωντανή αναζήτηση ελληνικών εκδόσεων στο Open Library.
 import { readFileSync } from 'node:fs';
+import { BOOK_ERAS } from '../data/book-eras.js';
 import { normalize, toLatin, cleanIsbn } from './text.js';
 import { linkRooms, authorName, originalName, publisherName } from './rooms.js';
 
@@ -18,6 +19,18 @@ export const genreFrom = (subjects = []) => { const all = subjects.slice(0, 40).
 
 export const workKey = (title, author) => `${normalize(title)}|${normalize(author).split(' ').sort().join(' ')}`;
 
+/** Η εποχή ενός βιβλίου που ήρθε χωρίς: από τη λίστα μας, ή από άλλη έκδοση του ίδιου έργου που την έχει ήδη. */
+const eraOf = (db, extId, work) => BOOK_ERAS[extId] ?? db.prepare('SELECT era FROM books WHERE work = ? AND era IS NOT NULL LIMIT 1').get(work)?.era ?? null;
+
+/** Συμπληρώνει εποχές και στις βάσεις που φτιάχτηκαν πριν μπουν στη λίστα. Όσες έβαλαν οι αναγνώστες μένουν. */
+export function fillEras(db) {
+  const set = db.prepare('UPDATE books SET era = ? WHERE id = ?');
+  for (const b of db.prepare('SELECT id, ext_id, work FROM books WHERE era IS NULL').all()) {
+    const era = eraOf(db, b.ext_id, b.work);
+    if (era) set.run(era, b.id);
+  }
+}
+
 export function insertBook(db, raw) {
   const b = { ...raw, author: raw.author.split(',').map(authorName).join(', '), publisher: raw.publisher ? publisherName(raw.publisher) : '' };
   const words = [b.title, b.author, ...b.author.split(', ').map(originalName), b.publisher, b.place].filter(Boolean).join(' ');
@@ -26,7 +39,7 @@ export function insertBook(db, raw) {
       description, source, added_by, search, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (ext_id) DO NOTHING`)
     .run(b.extId ?? null, workKey(b.title, b.author), b.title, b.author, b.genre ?? '', b.firstYear ?? null, b.publisher ?? '',
-      b.editionYear ?? null, b.isbn ?? null, b.cover ?? null, b.era ?? null, b.place ?? '', b.description ?? '', b.source,
+      b.editionYear ?? null, b.isbn ?? null, b.cover ?? null, b.era ?? eraOf(db, b.extId, workKey(b.title, b.author)), b.place ?? '', b.description ?? '', b.source,
       b.addedBy ?? null, search, Date.now());
   const { id } = b.extId
     ? db.prepare('SELECT id FROM books WHERE ext_id = ?').get(b.extId)

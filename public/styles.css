@@ -221,3 +221,28 @@ section { display: grid; gap: 1.2rem; align-content: start; min-width: 0; }
   .stars .icon { width: 25px; height: 25px; } .stars label { padding-inline: .05rem; } .pair { grid-template-columns: 1fr; } .choices .btn { flex: 1; padding-inline: .5rem; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation-duration: 2s !important; } }
+
+/* Παρέες */
+.faces { display: inline-flex; } .faces .avatar { border: 2px solid var(--card); width: 38px; height: 38px; } .faces .avatar + .avatar { margin-left: -10px; }
+.circles { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; } .circles a { display: grid; gap: .6rem; justify-items: start; height: 100%; align-content: start; padding: 1.2rem; background: var(--card); border: 1.5px solid var(--line); border-radius: var(--r); color: inherit; text-decoration: none; } .circles a:hover { border-color: var(--brand); } .circles b { font: 400 1.35rem/1.2 var(--serif); } .circles .mini-timeline { width: 100%; }
+.two-forms { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem 3rem; border-top: 1px solid var(--line); padding-top: 2rem; }
+.circle-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 1.2rem 2rem; } .circle-head > div { display: grid; gap: .5rem; } .with { display: flex; align-items: center; gap: .8rem; }
+#invitation[hidden] { display: none; } #invitation { display: flex; align-items: end; justify-content: start; } #invitation .grow { flex: 1 1 280px; } #invitation p { flex-basis: 100%; } .code { font-size: 1.15rem; letter-spacing: .12em; color: var(--ink); }
+.circle-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 2.5rem; } .circle-main .chat { height: 480px; } #stop .actions { margin-top: .2rem; }
+.who-read { display: grid; gap: .5rem; } .who-read li { display: flex; gap: .6rem; align-items: center; color: var(--muted); } .who-read .muted { display: block; font-size: .85rem; line-height: 1.2; } .who-read .read { color: var(--ink); } .who-read .read .icon { color: var(--olive); }
+.crowd { grid-template-columns: 1fr 1fr; padding: 1.5cqw; } .crowd .avatar { width: 11cqw; height: 11cqw; font-size: 4cqw; }
+.invitation { justify-items: center; text-align: center; background: var(--card); padding: 3rem 1.5rem; border-radius: 6px; box-shadow: inset 0 0 0 8px var(--card), inset 0 0 0 9.5px #d9b06c; }
+.onward { grid-template-columns: 1fr 1fr; gap: 1rem; } .onward a { display: grid; gap: .2rem; padding: 1.3rem 1.5rem; border-radius: var(--r); background: var(--card); border: 1.5px solid var(--line); color: inherit; text-decoration: none; } .onward a:hover { border-color: var(--brand); } .onward b { font: 400 1.4rem/1.2 var(--serif); color: var(--brand); }
+.demo-bar { background: var(--brand-soft); text-align: center; padding: .4rem 1rem; font-size: .93rem; } .linky { min-height: 24px; font: inherit; }
+@media (max-width: 760px) { .two-forms, .circle-main, .onward { grid-template-columns: minmax(0, 1fr); } }
+
+/* Ανασκόπηση */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1.4rem; } .cards li { display: grid; gap: .8rem; max-width: 300px; } .cards canvas, .film canvas, .film video { width: 100%; height: auto; aspect-ratio: 9 / 16; display: block; border-radius: 8px; box-shadow: 0 8px 22px -10px #35190f99; background: var(--brand-soft); } .film [hidden] { display: none; }
+.film { grid-template-columns: 270px minmax(0, 1fr); gap: 2.5rem; align-items: center; border-top: 1px solid var(--line); padding-top: 2.2rem; } .film > div:last-child { display: grid; gap: 1rem; max-width: 56ch; } .film progress { width: 100%; accent-color: var(--brand); }
+#when { align-items: end; } #when p { flex-basis: 100%; }
+.actions [hidden] { display: none; }
+@media (max-width: 760px) { .cards { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 68vw; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 1rem; } .cards li { scroll-snap-align: center; } .film { grid-template-columns: minmax(0, 1fr); } .film .screen { max-width: 68vw; } }
+
+/* Αναφορά, αποκλεισμός, διαγραφή λογαριασμού */
+.more { display: inline-block; } .more .linky { margin-left: .8rem; } .more summary { display: inline-block; list-style: none; cursor: pointer; min-width: 28px; min-height: 24px; text-align: center; font-weight: 700; } .more summary::-webkit-details-marker { display: none; }
+.danger { border-top: 1px solid var(--line); padding-top: 1.6rem; display: grid; gap: 1rem; } .danger ul { display: grid; gap: .8rem; } .danger li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; } .danger summary { cursor: pointer; } .danger details form { margin-top: 1rem; }

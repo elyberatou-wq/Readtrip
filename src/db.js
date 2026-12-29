@@ -122,6 +122,54 @@ export function openDatabase(file) {
       created_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS messages_room ON messages(room_id, id);
+
+    -- Παρέες: ιδιωτικές ομάδες με κοινό διαβατήριο, κοινό επόμενο σταθμό (stop_book) και δικό τους chat.
+    CREATE TABLE IF NOT EXISTS circles (
+      id         INTEGER PRIMARY KEY,
+      name       TEXT NOT NULL,
+      code       TEXT NOT NULL UNIQUE, -- ο κωδικός της πρόσκλησης
+      stop_book  INTEGER REFERENCES books(id) ON DELETE SET NULL,
+      demo       INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS circle_members (
+      circle_id INTEGER NOT NULL REFERENCES circles(id) ON DELETE CASCADE,
+      user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      PRIMARY KEY (circle_id, user_id)
+    );
+    -- Οι σταθμοί όπου έφτασαν όλα τα μέλη μαζί.
+    CREATE TABLE IF NOT EXISTS circle_stops (
+      circle_id INTEGER NOT NULL REFERENCES circles(id) ON DELETE CASCADE,
+      book_id   INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+      done_at   INTEGER NOT NULL,
+      PRIMARY KEY (circle_id, book_id)
+    );
+    CREATE TABLE IF NOT EXISTS circle_messages (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      circle_id  INTEGER NOT NULL REFERENCES circles(id) ON DELETE CASCADE,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      book_id    INTEGER REFERENCES books(id) ON DELETE SET NULL,
+      body       TEXT NOT NULL,
+      deleted    INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS circle_messages_circle ON circle_messages(circle_id, id);
+
+    -- Αποκλεισμός: ο user_id δεν βλέπει στα chat τα μηνύματα του blocked_id.
+    CREATE TABLE IF NOT EXISTS blocks (
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      blocked_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      PRIMARY KEY (user_id, blocked_id),
+      CHECK (user_id <> blocked_id)
+    );
+    -- Αναφορές μηνυμάτων. place: σε ποιον πίνακα είναι το μήνυμα (messages ή circle_messages).
+    CREATE TABLE IF NOT EXISTS reports (
+      place      TEXT NOT NULL,
+      message_id INTEGER NOT NULL,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (place, message_id, user_id)
+    );
   `);
   // Στήλες που προστέθηκαν αργότερα: τις βάζουμε και στις παλιότερες βάσεις.
   const has = new Set(db.prepare('PRAGMA table_info(marks)').all().map((c) => c.name));

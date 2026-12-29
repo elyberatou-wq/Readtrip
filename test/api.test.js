@@ -3,8 +3,12 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../server.js';
 import { normalize, toLatin, cleanIsbn } from '../src/text.js';
-import { parseOpenLibrary } from '../src/catalog.js';
+import { parseOpenLibrary, fillEras } from '../src/catalog.js';
 import { publisherKey, publisherName } from '../src/rooms.js';
+import { openDatabase } from '../src/db.js';
+import { seed } from '../src/seed.js';
+import { resetDemo } from '../src/demo.js';
+import { BOOK_ERAS } from '../data/book-eras.js';
 
 const DOC = { title: 'Zorba', author_name: ['Νίκος Καζαντζάκης'], first_publish_year: 1946, editions: { docs: [{
   key: '/books/OL1M', title: 'Ζορμπάς', language: ['gre'], cover_i: 42, isbn: ['960000000X', '9789600000009'], publisher: ['Δοκιμή'], publish_date: ['Μάιος 1981'] }] } };
@@ -228,4 +232,132 @@ test('στην τύχη: πάντα με εποχή, περιγραφή και �
   const book = { era: '1920', description: 'x', average: null };
   assert.deepEqual(lucky({ candidates: [{ era: null, description: '' }, book], been: new Set(['1920']) }).reasons[1].slice(0, 14), 'Έχεις ξαναπάει');
   assert.equal(lucky({ candidates: [] }), null);
+});
+
+test('εποχές: συμπληρώνονται μόνο όπου λείπουν', () => {
+  const db = openDatabase(':memory:'); seed(db);
+  const [id, era] = Object.entries(BOOK_ERAS)[0];
+  db.prepare('UPDATE books SET era = NULL WHERE ext_id = ?').run(id);
+  fillEras(db);
+  assert.equal(db.prepare('SELECT era FROM books WHERE ext_id = ?').get(id).era, era);
+  const other = era === '1920' ? '1930' : '1920'; // ό,τι διάλεξε αναγνώστης μένει
+  db.prepare('UPDATE books SET era = ? WHERE ext_id = ?').run(other, id);
+  fillEras(db);
+  assert.equal(db.prepare('SELECT era FROM books WHERE ext_id = ?').get(id).era, other);
+});
+
+test('παρέες: πρόσκληση, ιδιωτικότητα, κοινό διαβατήριο και σταθμός', async () => {
+  const a = await member('kleio'); const b = await member('erato'); const stranger = await member('xenos');
+  assert.equal((await client()('POST', '/api/circles', { name: 'x' })).status, 401);
+  assert.equal((await a('POST', '/api/circles', { name: '  ' })).status, 400);
+  const { id } = await a('POST', '/api/circles', { name: 'Η λέσχη μας' });
+  const { code } = (await a('GET', `/api/circles/${id}`)).circle;
+  assert.equal((await stranger('GET', `/api/circles/${id}`)).status, 404);
+  assert.equal((await stranger('GET', `/api/circles/${id}/messages`)).status, 404);
+  assert.equal((await stranger('POST', `/api/circles/${id}/messages`, { body: 'γεια' })).status, 404);
+  assert.equal((await b('PUT', '/api/invites/ZZZZZZZZ')).status, 404);
+  assert.equal((await b('PUT', `/api/invites/${code.toLowerCase()}`)).id, id);
+  await b('PUT', `/api/invites/${code}`); // δεύτερο πάτημα δεν βάζει δεύτερο μέλος
+  assert.equal((await a('GET', `/api/circles/${id}`)).members.length, 2);
+
+  const [book] = await find(a, 'μεγαλη χιμαιρα');
+  assert.equal((await a('PUT', `/api/circles/${id}/stop`, { bookId: book.id })).status, 200);
+  assert.deepEqual((await a('PUT', `/api/books/${book.id}/mark`, { status: 'read', rating: 9 })).arrived, []);
+  assert.deepEqual((await b('PUT', `/api/books/${book.id}/mark`, { status: 'read', rating: 8 })).arrived.map((c) => c.name), ['Η λέσχη μας']);
+  const now = await b('GET', `/api/circles/${id}`);
+  assert.equal(now.stop, null);
+  assert.deepEqual(now.done.map((x) => x.id), [book.id]);
+  assert.equal(now.marks.length, 1); // το ίδιο βιβλίο μετρά μία φορά, με δύο ονόματα
+  assert.equal(now.marks[0].who.length, 2);
+  assert.ok(now.visited[book.era]);
+
+  await a('POST', `/api/circles/${id}/messages`, { body: 'Φτάσαμε!' });
+  const [line] = (await b('GET', `/api/circles/${id}/messages?after=0`)).messages.slice(-1);
+  assert.equal(line.body, 'Φτάσαμε!');
+  assert.equal((await b('DELETE', `/api/circle-messages/${line.id}`)).status, 404);
+  await b('DELETE', `/api/circles/${id}/membership`);
+  assert.equal((await b('GET', `/api/circles/${id}`)).status, 404);
+  assert.equal((await a('GET', `/api/circles/${id}`)).members.length, 1);
+});
+
+test('παράδειγμα: κάθε επισκέπτης το βρίσκει γεμάτο από την αρχή', async () => {
+  const call = client();
+  assert.equal((await call('POST', '/api/demo')).status, 200);
+  const marks = async () => (await call('GET', '/api/readers/paradeigma')).marks;
+  const first = await marks();
+  assert.ok(first.filter((m) => m.status === 'read').length >= 20);
+  await call('PUT', `/api/books/${first[0].id}/mark`, { status: null });
+  assert.equal((await marks()).length, first.length - 1);
+  await client()('POST', '/api/demo');
+  assert.equal((await marks()).length, first.length);
+  assert.equal((await call('GET', '/api/circles')).circles.length, 1);
+  assert.equal((await client()('POST', '/api/login', { username: 'paradeigma', password: 'paradeigma' })).status, 401);
+});
+
+test('παράδειγμα: τον Γενάρη γεμίζει η χρονιά που μόλις τελείωσε', () => {
+  const db = openDatabase(':memory:'); seed(db);
+  for (const [now, year] of [[new Date(2027, 0, 9), 2026], [new Date(2027, 5, 9), 2027]]) {
+    const id = resetDemo(db, now.getTime());
+    const dates = db.prepare("SELECT read_at AS at FROM marks WHERE user_id = ? AND status = 'read'").all(id).map((m) => new Date(m.at));
+    assert.ok(dates.filter((d) => d.getFullYear() === year).length >= 18, String(year));
+    assert.ok(dates.every((d) => d <= now));
+  }
+});
+
+test('αναφορά και αποκλεισμός στα chat', async () => {
+  const [a, b, c, d] = await Promise.all(['grafei', 'vlepei', 'triti', 'tetarti'].map(member));
+  const [room] = (await a('GET', '/api/rooms?q=karagatsis')).rooms;
+  await a('PUT', `/api/rooms/${room.id}/membership`, { on: true });
+  const say = async (body) => (await a('POST', `/api/rooms/${room.id}/messages`, { body })).messages.at(-1).id;
+  const sees = async (call, id) => (await call('GET', `/api/rooms/${room.id}`)).messages.some((m) => m.id === id);
+  const id = await say('κάτι άσχημο');
+  assert.equal((await client()('PUT', `/api/messages/${id}/report`, { on: true })).status, 401);
+  assert.equal((await a('PUT', `/api/messages/${id}/report`, { on: true })).status, 400);
+  await b('PUT', `/api/messages/${id}/report`, { on: true });
+  await b('PUT', `/api/messages/${id}/report`, { on: true }); // δύο φορές από τον ίδιο μετράει μία
+  assert.deepEqual([await sees(b, id), await sees(c, id)], [false, true]);
+  assert.ok((await b('GET', `/api/rooms/${room.id}/messages?after=${id}`)).deleted.includes(id));
+  await b('PUT', `/api/messages/${id}/report`, { on: false });
+  assert.equal(await sees(b, id), true);
+  for (const call of [b, c, d]) await call('PUT', `/api/messages/${id}/report`, { on: true });
+  assert.equal(await sees(client(), id), false); // με τρεις αναφορές κρύβεται από όλους
+
+  const next = await say('καλημέρα');
+  await b('PUT', '/api/readers/grafei/follow', { on: true });
+  assert.equal((await b('PUT', '/api/readers/grafei/block', { on: true })).iBlock, true);
+  assert.deepEqual([await sees(b, next), await sees(c, next)], [false, true]);
+  const seen = await b('GET', '/api/readers/grafei');
+  assert.deepEqual([seen.iBlock, seen.iFollow], [true, false]);
+  assert.equal((await b('PUT', '/api/readers/grafei/follow', { on: true })).status, 400);
+  assert.equal((await b('PUT', '/api/readers/vlepei/block', { on: true })).status, 400);
+  assert.deepEqual((await b('GET', '/api/blocks')).readers.map((r) => r.username), ['grafei']);
+  await b('PUT', '/api/readers/grafei/block', { on: false });
+  assert.equal(await sees(b, next), true);
+
+  // Στις παρέες αναφέρει μόνο όποιος είναι μέλος
+  const { id: circle } = await a('POST', '/api/circles', { name: 'Κλειστή' });
+  const secret = (await a('POST', `/api/circles/${circle}/messages`, { body: 'μυστικό' })).messages.at(-1).id;
+  assert.equal((await b('PUT', `/api/circle-messages/${secret}/report`, { on: true })).status, 404);
+  await b('PUT', `/api/invites/${(await a('GET', `/api/circles/${circle}`)).circle.code}`);
+  await b('PUT', `/api/circle-messages/${secret}/report`, { on: true });
+  assert.equal((await b('GET', `/api/circles/${circle}`)).messages.length, 0);
+});
+
+test('διαγραφή λογαριασμού: με κωδικό, οριστικά, όχι του παραδείγματος', async () => {
+  const call = await member('feygo'); const other = await member('menei');
+  const [book] = await find(call, 'μεγαλη χιμαιρα');
+  await call('PUT', `/api/books/${book.id}/mark`, { status: 'read', rating: 3, review: 'θα σβηστεί' });
+  const { id } = await call('POST', '/api/circles', { name: 'Μαζί' });
+  const { code } = (await call('GET', `/api/circles/${id}`)).circle;
+  await other('PUT', `/api/invites/${code}`);
+  assert.equal((await call('DELETE', '/api/me', { password: 'λάθος' })).status, 403);
+  assert.equal((await call('GET', '/api/me')).user.username, 'feygo');
+  assert.equal((await call('DELETE', '/api/me', { password: 'mystikos-kodikos' })).status, 200);
+  assert.equal((await call('GET', '/api/me')).user, null);
+  assert.equal((await other('GET', '/api/readers/feygo')).status, 404);
+  assert.equal((await other('GET', `/api/circles/${id}`)).members.length, 1);
+  assert.equal((await client()('POST', '/api/login', { username: 'feygo', password: 'mystikos-kodikos' })).status, 401);
+  const demo = client();
+  await demo('POST', '/api/demo');
+  assert.equal((await demo('DELETE', '/api/me', { password: '' })).status, 403);
 });

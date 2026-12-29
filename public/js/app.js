@@ -4,17 +4,19 @@ import { APP_NAME } from './config.js';
 import { icon, avatar, empty, loading } from './parts.js';
 import { newKey, recall, remember, forgetAll, capture, restore } from './moments.js';
 import * as pages from './pages.js';
+import { circles, circle, invite } from './circles.js';
+import { recap } from './recap.js';
 
-export const state = { me: null, visited: {}, genres: [] };
+export const state = { me: null, visited: {}, genres: [], demo: false };
 const view = document.getElementById('view');
 
 const ROUTES = [
   ['/', pages.home], ['/vivlia', pages.books], ['/vivlia/:id', pages.book], ['/taxidi', pages.journey], ['/chat', pages.rooms], ['/chat/:id', pages.room], ['/anagnostes', pages.readers],
   ['/anagnostes/:username', pages.reader], ['/roi', pages.feed], ['/syndesi', pages.login], ['/eggrafi', pages.signup],
-  ['/prosthiki', pages.addBook], ['/rythmiseis', pages.settings],
+  ['/parees', circles], ['/parees/:id', circle], ['/prosklisi/:code', invite], ['/anaskopisi', recap], ['/prosthiki', pages.addBook], ['/rythmiseis', pages.settings],
 ].map(([path, page]) => ({ page, pattern: new RegExp(`^${path.replace(/:(\w+)/g, '(?<$1>[^/]+)')}/?$`) }));
 
-const NAV = [['/', 'Αρχική', 'home'], ['/vivlia', 'Βιβλία', 'book'], ['/taxidi', 'Ταξίδι', 'time'], ['/chat', 'Chat rooms', 'chat'], ['/anagnostes', 'Αναγνώστες', 'people'], ['/roi', 'Ροή', 'feed']];
+const NAV = [['/', 'Αρχική', 'home'], ['/vivlia', 'Βιβλία', 'book'], ['/taxidi', 'Ταξίδι', 'time'], ['/chat', 'Chat rooms', 'chat'], ['/anagnostes', 'Αναγνώστες', 'people'], ['/roi', 'Ροή', 'feed'], ['/parees', 'Παρέες', 'people']];
 
 function drawMenus() {
   const here = location.pathname;
@@ -24,7 +26,7 @@ function drawMenus() {
     <nav aria-label="Κύρια πλοήγηση">${NAV.slice(1).map(([p, name]) => html`<a href="${p}" ${current(p)}>${name}</a>`)}</nav>
     <form class="find" role="search" action="/vivlia"><label class="sr" for="find">Αναζήτηση βιβλίου</label>${icon('search')}<input id="find" name="q" type="search" placeholder="Τίτλος, συγγραφέας ή ISBN" autocomplete="off"></form>
     ${state.me ? html`<a class="self" href="/anagnostes/${state.me.username}" aria-label="Το προφίλ μου">${avatar(state.me)}</a>` : html`<a class="btn small" href="/syndesi">Σύνδεση</a>`}
-  </div>`;
+  </div>${state.me?.demo ? html`<p class="demo-bar"><span>Βλέπεις έναν δοκιμαστικό λογαριασμό. Πάτα ό,τι θέλεις.</span> <button class="linky" type="button" data-own>Φτιάξε τον δικό σου</button></p>` : ''}`;
   document.getElementById('tabs').innerHTML = html`${NAV.slice(0, 5).map(([p, name, i]) => html`<a href="${p}" ${current(p)}>${icon(i)}<span>${name}</span></a>`)}`;
 }
 
@@ -95,6 +97,15 @@ document.addEventListener('click', async (event) => {
       const r = await api('PUT', `/reviews/${like.dataset.like}/like`, { on: like.getAttribute('aria-pressed') !== 'true' });
       like.setAttribute('aria-pressed', r.liked ? 'true' : 'false');
       like.querySelector('span').textContent = r.likes;
+    } catch (error) { toast(error.message); }
+    return;
+  }
+  if (event.target.closest('[data-demo], [data-own]')) {
+    const own = event.target.closest('[data-own]');
+    try {
+      if (own) await api('POST', '/logout');
+      signedIn(own ? { user: null, visited: {} } : await api('POST', '/demo'));
+      go(own ? '/eggrafi' : '/taxidi');
     } catch (error) { toast(error.message); }
     return;
   }

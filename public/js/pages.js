@@ -1,32 +1,19 @@
 // Οι σελίδες. Κάθε συνάρτηση φέρνει δεδομένα και επιστρέφει τίτλο, HTML και (αν χρειάζεται) mount για τα κουμπιά της.
 import { html, api, toast, ago, count, decimal, query } from './lib.js';
-import { icon, cover, bookGrid, bookCard, avatar, demoTag, reviewCard, timeline, eraShelf, sprig, vase, miniTimeline, centerTimeline, score, starsInput, timesInput, stepTimes, empty } from './parts.js';
+import { icon, cover, bookGrid, bookCard, avatar, demoTag, reviewCard, timeline, eraShelf, sprig, vase, miniTimeline, centerTimeline, score, starsInput, timesInput, stepTimes, empty, eraOptions } from './parts.js';
 import { ERAS, ERA_BY_ID } from './eras.js';
 import { APP_NAME } from './config.js';
 import { placesFor } from './places.js';
 import { passport, mountPassport, eraStamp, stampHit } from './passport.js';
 import { tripDialog, mountTrips } from './trips.js';
+import { arrivedNote } from './circles.js';
+import { button, onSubmit } from './forms.js';
+import { chatBox, mountChat } from './chat.js';
 import { state, go, show, signedIn, askLogin } from './app.js';
 
 const TOTAL = ERAS.length;
 const toEra = (id) => `/taxidi?epoxi=${id}`;
 const safePath = (p) => (/^\/(?![/\\])/.test(p ?? '') ? p : '/');
-const button = (box, selector, fn) => box.querySelectorAll(selector).forEach((el) => el.addEventListener('click', () => fn(el)));
-
-/** Κοινή συμπεριφορά για φόρμες: κλειδώνει το κουμπί, δείχνει το λάθος δίπλα στη φόρμα. */
-function onSubmit(form, fn) {
-  form?.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const submit = form.querySelector('[type=submit]');
-    const note = form.querySelector('.form-error');
-    submit.disabled = true;
-    if (note) note.textContent = '';
-    try { await fn(Object.fromEntries(new FormData(form)), form); } catch (error) {
-      if (note) note.textContent = error.message; else toast(error.message);
-    } finally { submit.disabled = false; }
-  });
-}
-const eraOptions = (selected) => ERAS.map((e) => html`<option value="${e.id}" ${e.id === selected ? html`selected` : ''}>${e.name}</option>`);
 
 /* ---------- Αρχική ---------- */
 const booklet = html`<a class="booklet-closed" href="/taxidi" aria-label="Το διαβατήριό μου"><i>${APP_NAME}</i><b>Διαβατήριο<br>αναγνώστη</b></a>`;
@@ -39,7 +26,7 @@ export async function home() {
     body: html`
       <section class="hero">
         <div class="hero-text"><h1>Το επόμενο ταξίδι σου ξεκινά <em>από μια σελίδα.</em></h1>
-          <p class="actions"><button class="btn big-btn" type="button" id="suggest">Πρότεινέ μου ένα ταξίδι<small>Εκεί που δεν έχεις πάει ή στην τύχη</small></button><button class="btn ghost big-btn" type="button" id="been">Πρόσθεσε έναν σταθμό<small>Ένα βιβλίο που τελείωσες</small></button></p></div>
+          <p class="actions"><button class="btn big-btn" type="button" id="suggest">Πρότεινέ μου ένα ταξίδι<small>Εκεί που δεν έχεις πάει ή στην τύχη</small></button><button class="btn ghost big-btn" type="button" id="been">Πρόσθεσε έναν σταθμό<small>Ένα βιβλίο που τελείωσες</small></button></p>${!state.me && state.demo && html`<p>Πρώτη φορά εδώ; <button class="linky" type="button" data-demo>Δες ένα παράδειγμα</button></p>`}</div>
         <div class="window" aria-hidden="true">${sprig}</div>
         <div class="bookcase">${booklet}
           ${eraShelf({ visited: state.me && state.visited, link: toEra, label: state.me ? `Το ταξίδι μου: ${done} από τις ${TOTAL} εποχές` : 'Οι εποχές που μπορείς να επισκεφτείς' })}
@@ -164,6 +151,7 @@ export async function book({ params }) {
 
     mount(box) {
       let mine = data.mine ?? NO_MARK;
+      let arrived = []; // παρέες που μόλις έφτασαν όλες στον κοινό σταθμό
       const $ = (id) => box.querySelector(id);
 
       const drawShared = () => {
@@ -188,6 +176,7 @@ export async function book({ params }) {
         mine = r.mine ?? NO_MARK;
         state.visited = r.visited;
         await refresh();
+        arrived = r.arrived ?? [];
         const fresh = Object.keys(state.visited).length > before;
         // Κάθε ανάγνωση αφήνει σφραγίδα, και η επανάληψη επίσης.
         const again = mine.status === 'read' && (old.status !== 'read' || mine.times > old.times);
@@ -222,7 +211,7 @@ export async function book({ params }) {
           drawMine();
           $(`[data-status=${el.dataset.status}]`).focus();
           const undo = previous.status === 'read' ? async () => { try { await save(previous, false); drawMine(); } catch (error) { toast(error.message); } } : null;
-          toast(stamped ? `Νέα σφραγίδα: ταξίδεψες ${ERA_BY_ID[data.book.era].to}!` : status === 'read' ? 'Μπήκε στα διαβασμένα σου.' : status === 'want' ? 'Μπήκε στη λίστα σου.' : 'Αφαιρέθηκε.', undo);
+          toast(arrived.length ? arrivedNote(arrived) : stamped ? `Νέα σφραγίδα: ταξίδεψες ${ERA_BY_ID[data.book.era].to}!` : status === 'read' ? 'Μπήκε στα διαβασμένα σου.' : status === 'want' ? 'Μπήκε στη λίστα σου.' : 'Αφαιρέθηκε.', undo);
         } catch (error) { toast(error.message); el.disabled = false; }
       });
       // Ο βαθμός και η πρόταση αποθηκεύονται αμέσως, χωρίς να πειράζουν το κείμενο που γράφεται.
@@ -243,7 +232,7 @@ export async function book({ params }) {
           // Ένα αστέρι αρκεί: το βιβλίο μπαίνει μόνο του στα διαβασμένα.
           const stamped = await save(name === 'rating' ? { status: 'read', rating: Number(value) } : { recommend: checked ? 1 : 0 });
           if (first) { drawMine(); $('.stars input:checked')?.focus(); }
-          toast(stamped ? `Έβαλες ${value} στα 10 και ταξίδεψες ${ERA_BY_ID[data.book.era].to}!` : name === 'rating' ? `Έβαλες ${value} στα 10.` : checked ? 'Το προτείνεις.' : 'Δεν το προτείνεις πια.');
+          toast(arrived.length ? arrivedNote(arrived) : stamped ? `Έβαλες ${value} στα 10 και ταξίδεψες ${ERA_BY_ID[data.book.era].to}!` : name === 'rating' ? `Έβαλες ${value} στα 10.` : checked ? 'Το προτείνεις.' : 'Δεν το προτείνεις πια.');
         } catch (error) { toast(error.message); drawMine(); }
       });
       $('#mine').addEventListener('submit', async (event) => {
@@ -290,6 +279,7 @@ export async function journey({ query: params }) {
       ${timeline({ visited: state.visited, link: toEra, current: era?.id, label: 'Το ταξίδι μου στον χρόνο' })}
       <p class="legend"><span><i class="s0" style="background:#e8d3b1"></i>Δεν πήγα ακόμα</span><span><i style="background:#f1bd62"></i>1 βιβλίο</span><span><i style="background:#e89f3c"></i>2</span><span><i style="background:#dc7f33"></i>3</span><span><i style="background:#cb6233"></i>4 και πάνω</span></p>
       ${!era && mine.reader && passport('Το διαβατήριό μου')}
+      ${!era && mine.reader && html`<section class="onward"><a href="/anaskopisi"><b>Η ανασκόπησή μου</b><span>Η χρονιά σου σε εικόνες και βίντεο, για Instagram και TikTok</span></a><a href="/parees"><b>Ταξίδι με παρέα</b><span>Ένα κοινό διαβατήριο που το γεμίζετε μαζί</span></a></section>`}
       ${era && read.length > 0 && html`<section><h2>Διάβασα από εδώ</h2>${bookGrid(read)}</section>`}
       ${pick}
       ${rest.length > 0 && html`<section><h2>Προτάσεις</h2>${bookGrid(rest)}</section>`}
@@ -311,7 +301,7 @@ export async function rooms({ query: params }) {
     title: 'Chat rooms',
     body: html`<h1>Chat rooms</h1><p class="lead">Κάθε συγγραφέας και κάθε εκδοτικός οίκος έχει το δικό του room. Μπες σε όσα αγαπάς και πιάσε κουβέντα.</p>
       ${data.mine.length > 0 && html`<section><h2>Τα δικά μου</h2><ul class="rooms">${data.mine.map(roomCard)}</ul></section>`}
-      <nav class="switch" aria-label="Είδος room">${tab('author', '', 'Συγγραφείς')}${tab('publisher', 'ekdoseis', 'Εκδόσεις')}</nav>
+      <nav class="switch" aria-label="Είδος room">${tab('author', '', 'Συγγραφείς')}${tab('publisher', 'ekdoseis', 'Εκδόσεις')}<a href="/parees">Παρέες</a></nav>
       <form class="filters" id="rooms"><label class="grow">${kind === 'author' ? 'Βρες συγγραφέα' : 'Βρες εκδοτικό οίκο'}<input type="search" name="q" value="${q}" placeholder="${kind === 'author' ? 'π.χ. Ζέη ή karagatsis' : 'π.χ. Ψυχογιός'}"></label><button class="btn" type="submit">Αναζήτηση</button></form>
       ${data.rooms.length ? html`<ul class="rooms">${data.rooms.map(roomCard)}</ul>${data.total > data.rooms.length && html`<p class="muted">Βλέπεις ${data.rooms.length} από τα ${data.total.toLocaleString('el')} rooms. Βρες τα υπόλοιπα με την αναζήτηση.</p>`}`
         : empty('Δεν βρέθηκε room', 'Ανοίγει μόνο του μόλις μπει στον κατάλογο το πρώτο βιβλίο. Αναζήτησε ένα βιβλίο ή πρόσθεσέ το.', html`<a class="btn" href="/vivlia?${query({ q })}">Αναζήτησε βιβλίο</a>`)}`,
@@ -324,50 +314,23 @@ export async function rooms({ query: params }) {
 export async function room({ params }) {
   const d = await api('GET', `/rooms/${params.id}`);
   let { joined } = d;
-  const line = (m) => { const own = m.username === state.me?.username; return html`<li class="msg ${own ? 'me' : ''}" data-id="${m.id}">${!own && avatar(m)}<div class="bubble">${m.bookId && html`<a class="about" href="/vivlia/${m.bookId}">${m.bookTitle}</a>`}<span class="body">${m.body}</span></div>
-    <span class="by">${own ? '' : html`<a class="person" href="/anagnostes/${m.username}">${m.name}</a>${m.demo ? ' (δοκιμαστικό προφίλ)' : ''}, `}${ago(m.at)}${own && html` <button class="linky" type="button" data-erase="${m.id}">Διαγραφή</button>`}</span></li>`; };
   return {
     title: `Chat: ${d.room.name}`, className: 'room',
     body: html`<header class="room-head"><div><p class="muted"><a href="/chat${d.room.kind === 'publisher' ? '?eidos=ekdoseis' : ''}">Chat rooms</a>, ${d.room.kind === 'publisher' ? 'εκδόσεις' : 'συγγραφέας'}</p><h1>${d.room.name}</h1></div><button class="btn small" type="button" id="join"></button></header>
-      <section class="chat" aria-label="Συζήτηση"><ul class="log" id="log" tabindex="0" aria-live="polite" aria-label="Μηνύματα"></ul>
-        <form class="compose" id="say">${d.books.length > 0 && html`<label class="sr" for="about">Για ποιο βιβλίο</label><select id="about" name="bookId"><option value="">Γενική κουβέντα</option>${d.books.map((b) => html`<option value="${b.id}">Για: ${b.title}</option>`)}</select>`}
-          <div class="line"><label class="sr" for="body">Μήνυμα</label><textarea id="body" name="body" maxlength="1000" rows="1" required></textarea><button class="btn" type="submit">Στείλε</button></div><p class="form-error" role="alert"></p></form></section>
+      ${chatBox(d.books)}
       <aside class="room-side"><section><h2>Μέλη</h2><ul id="members"></ul></section>
         ${d.books.length > 0 && html`<section><h2>Βιβλία</h2><ul>${d.books.slice(0, 8).map((b) => html`<li><a href="/vivlia/${b.id}">${b.title}</a></li>`)}</ul>${d.books.length > 8 && html`<a href="/vivlia?${query({ q: d.room.name })}">Όλα τα βιβλία</a>`}</section>`}</aside>`,
     mount(box) {
-      const log = box.querySelector('#log'); const form = box.querySelector('#say'); const field = form.elements.body; const join = box.querySelector('#join');
-      let last = 0; let stopped = false; let timer;
-      const add = ({ messages, deleted }) => {
-        const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-        for (const id of deleted) log.querySelector(`[data-id="${id}"]`)?.remove();
-        const fresh = messages.filter((m) => m.id > last);
-        if (fresh.length) { log.querySelector('.none')?.remove(); log.insertAdjacentHTML('beforeend', fresh.map(line).join('')); last = fresh.at(-1).id; }
-        if (!log.children.length) log.innerHTML = html`<li class="none muted">Ησυχία ακόμα. Πες το πρώτο γεια.</li>`;
-        if (fresh.length && atEnd) log.scrollTop = log.scrollHeight;
-      };
+      const join = box.querySelector('#join');
+      const talk = mountChat(box, { url: `/rooms/${d.room.id}/messages`, erase: '/messages', first: d, joined });
       const drawMembers = (members) => { box.querySelector('#members').innerHTML = html`${members.map((p) => html`<li><a class="person" href="/anagnostes/${p.username}">${avatar(p)}${p.name}</a></li>`)}${!members.length && html`<li class="muted">Κανείς ακόμα. Μπες πρώτος ή πρώτη.</li>`}`; };
-      const drawJoin = () => { join.textContent = joined ? 'Βγες από το room' : 'Μπες στο room'; join.classList.toggle('ghost', joined); field.disabled = !joined; form.querySelector('[type=submit]').disabled = !joined; field.placeholder = joined ? 'Γράψε μήνυμα' : 'Μπες στο room για να γράψεις'; };
-
-      // Κάθε 3 δευτερόλεπτα ρωτάμε αν ήρθε κάτι νέο, μόνο όσο η σελίδα είναι ανοιχτή και φαίνεται.
-      const poll = async () => {
-        if (stopped) return;
-        if (!document.hidden) { try { const news = await api('GET', `/rooms/${d.room.id}/messages?after=${last}`); if (!stopped) add(news); } catch { /* θα ξαναδοκιμάσει */ } }
-        timer = setTimeout(poll, 3000);
-      };
+      const drawJoin = () => { join.textContent = joined ? 'Βγες από το room' : 'Μπες στο room'; join.classList.toggle('ghost', joined); talk.allow(joined); };
       join.addEventListener('click', async () => {
         if (askLogin()) return;
-        try { ({ joined } = await api('PUT', `/rooms/${d.room.id}/membership`, { on: !joined })); drawJoin(); drawMembers((await api('GET', `/rooms/${d.room.id}`)).members); if (joined) field.focus(); } catch (error) { toast(error.message); }
+        try { ({ joined } = await api('PUT', `/rooms/${d.room.id}/membership`, { on: !joined })); drawJoin(); drawMembers((await api('GET', `/rooms/${d.room.id}`)).members); if (joined) talk.focus(); } catch (error) { toast(error.message); }
       });
-      field.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
-      onSubmit(form, async (body) => { const news = await api('POST', `/rooms/${d.room.id}/messages`, { ...body, bookId: body.bookId || null, after: last }); field.value = ''; add(news); log.scrollTop = log.scrollHeight; field.focus(); });
-      log.addEventListener('click', async (e) => {
-        const id = e.target.dataset.erase;
-        if (!id) return;
-        try { await api('DELETE', `/messages/${id}`); add({ messages: [], deleted: [Number(id)] }); } catch (error) { toast(error.message); }
-      });
-      drawJoin(); drawMembers(d.members); add(d); log.scrollTop = log.scrollHeight;
-      timer = setTimeout(poll, 3000);
-      return { leave: () => { stopped = true; clearTimeout(timer); } };
+      drawJoin(); drawMembers(d.members);
+      return { leave: talk.leave };
     },
   };
 }
@@ -423,7 +386,8 @@ export async function reader({ params, query: search }) {
     body: html`<header class="profile-head">
         <div>${avatar(r)}<h1>${r.name}</h1><p class="muted">@${r.username}${r.city && html`, ${r.city}`} ${demoTag(r)}</p>${r.bio && html`<p class="lead">${r.bio}</p>`}
           <p class="tags">${matchTag(d.match)}</p>
-          <p class="actions">${d.isMe ? html`<a class="btn ghost small" href="/rythmiseis">Επεξεργασία προφίλ</a><button class="btn ghost small" type="button" id="logout">Αποσύνδεση</button>` : followButton(r.username, d.iFollow)}</p>
+          <p class="actions">${d.isMe ? html`<a class="btn ghost small" href="/rythmiseis">Επεξεργασία προφίλ</a><button class="btn ghost small" type="button" id="logout">Αποσύνδεση</button>` : html`${!d.iBlock && followButton(r.username, d.iFollow)}<button class="btn ghost small" type="button" id="block">${d.iBlock ? 'Άρση αποκλεισμού' : 'Αποκλεισμός'}</button>`}</p>
+          ${d.iBlock && html`<p class="muted">Έχεις αποκλείσει αυτό το προφίλ. Τα μηνύματά του δεν φαίνονται στα chat σου.</p>`}
           <div class="numbers"><span><b>${read.length}</b> ${read.length === 1 ? 'βιβλίο' : 'βιβλία'}</span><span><b>${rated.length ? decimal(rated.reduce((s, m) => s + m.rating, 0) / rated.length) : '–'}</b> μέσος βαθμός</span><span><b>${Object.keys(d.visited).length}/${TOTAL}</b> εποχές</span></div>
           <div class="follow-lists">${people(count(d.followers.length, 'ακόλουθος', 'ακόλουθοι'), d.followers)}${people(`${d.following.length} ${d.isMe ? 'ακολουθείς' : 'ακολουθεί'}`, d.following)}</div></div>
         ${timeline({ visited: d.visited, link: d.isMe ? toEra : (id) => `/vivlia?era=${id}`, label: `Το ταξίδι στον χρόνο: ${r.name}` })}
@@ -435,6 +399,8 @@ export async function reader({ params, query: search }) {
       const held = mountPassport(box, d, own);
       centerTimeline(box);
       mountFollow(box, () => show({ keepScroll: true }));
+      const block = async (on) => { try { await api('PUT', `/readers/${encodeURIComponent(r.username)}/block`, { on }); show({ keepScroll: true }); toast(on ? `Δεν θα βλέπεις πια μηνύματα από: ${r.name}.` : 'Ο αποκλεισμός αφαιρέθηκε.', on && (() => block(false))); } catch (error) { toast(error.message); } };
+      button(box, '#block', () => (askLogin() ? null : block(!d.iBlock)));
       button(box, '#logout', async () => { try { await api('POST', '/logout'); signedIn({ user: null, visited: {} }); toast('Αποσυνδέθηκες.'); go('/'); } catch (error) { toast(error.message); } });
       return held;
     },
@@ -458,7 +424,8 @@ export function login({ query: params }) {
     title: 'Σύνδεση', className: 'narrow form-page',
     body: html`<h1>Σύνδεση</h1><form class="stack" id="login"><label>Όνομα χρήστη<input name="username" autocomplete="username" autocapitalize="none" required></label>
       <label>Κωδικός<input name="password" type="password" autocomplete="current-password" required></label><p class="form-error" role="alert"></p><button class="btn" type="submit">Σύνδεση</button></form>
-      <p>Πρώτη φορά εδώ; <a href="/eggrafi?${query({ meta: next })}">Φτιάξε λογαριασμό</a></p>`,
+      <p>Πρώτη φορά εδώ; <a href="/eggrafi?${query({ meta: next })}">Φτιάξε λογαριασμό</a></p>
+      ${state.demo && html`<p>Θέλεις πρώτα να δεις πώς είναι; <button class="linky" type="button" data-demo>Δες ένα παράδειγμα</button></p>`}`,
     mount(box) { onSubmit(box.querySelector('#login'), async (body) => { signedIn(await api('POST', '/login', body)); go(next, true); }); },
   };
 }
@@ -492,16 +459,25 @@ export function signup({ query: params }) {
     },
   };
 }
-export function settings() {
+export async function settings() {
   if (!state.me) return { redirect: '/syndesi?meta=/rythmiseis' };
+  const { readers: blocked } = await api('GET', '/blocks');
   const u = state.me;
   return {
     title: 'Επεξεργασία προφίλ', className: 'narrow form-page',
     body: html`<h1>Επεξεργασία προφίλ</h1><form class="stack" id="settings"><label>Όνομα<input name="name" value="${u.name}" required maxlength="60"></label><label>Πόλη<input name="city" value="${u.city}" maxlength="60"></label>
       <label>Λίγα λόγια για μένα<textarea name="bio" rows="3" maxlength="240">${u.bio}</textarea></label>
       <fieldset class="hues"><legend>Χρώμα</legend>${[0, 1, 2, 3, 4, 5].map((h) => html`<label><input type="radio" name="hue" value="${h}" ${h === u.hue ? html`checked` : ''}><span class="avatar hue-${h}"></span><span class="sr">Χρώμα ${h + 1}</span></label>`)}</fieldset>
-      <p class="form-error" role="alert"></p><button class="btn" type="submit">Αποθήκευση</button></form>`,
-    mount(box) { onSubmit(box.querySelector('#settings'), async (body) => { signedIn(await api('PATCH', '/me', body)); toast('Το προφίλ σου ενημερώθηκε.'); go(`/anagnostes/${u.username}`); }); },
+      <p class="form-error" role="alert"></p><button class="btn" type="submit">Αποθήκευση</button></form>
+      ${blocked.length > 0 && html`<section class="danger"><h2>Αποκλεισμένοι</h2><ul>${blocked.map((p) => html`<li><a class="person" href="/anagnostes/${p.username}">${avatar(p)}${p.name}</a><button class="btn ghost small" type="button" data-unblock="${p.username}">Άρση αποκλεισμού</button></li>`)}</ul></section>`}
+      <section class="danger"><h2>Διαγραφή λογαριασμού</h2>${u.demo ? html`<p class="muted">Ο λογαριασμός του παραδείγματος δεν διαγράφεται.</p>` : html`<details><summary>Θέλω να διαγράψω τον λογαριασμό μου</summary>
+        <form class="stack" id="erase"><p>Θα σβηστούν οριστικά το διαβατήριο, οι κριτικές, τα μηνύματα και οι λίστες σου. Δεν υπάρχει αναίρεση.</p>
+          <label>Γράψε τον κωδικό σου για επιβεβαίωση<input type="password" name="password" autocomplete="current-password" required></label><p class="form-error" role="alert"></p><button class="btn" type="submit">Διαγραφή για πάντα</button></form></details>`}</section>`,
+    mount(box) {
+      button(box, '[data-unblock]', async (el) => { try { await api('PUT', `/readers/${encodeURIComponent(el.dataset.unblock)}/block`, { on: false }); show({ keepScroll: true }); } catch (error) { toast(error.message); } });
+      onSubmit(box.querySelector('#erase'), async (body) => { await api('DELETE', '/me', body); signedIn({ user: null, visited: {} }); go('/'); toast('Ο λογαριασμός σου διαγράφηκε.'); });
+      onSubmit(box.querySelector('#settings'), async (body) => { signedIn(await api('PATCH', '/me', body)); toast('Το προφίλ σου ενημερώθηκε.'); go(`/anagnostes/${u.username}`); });
+    },
   };
 }
 

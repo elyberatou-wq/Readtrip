@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { openDatabase } from './src/db.js';
 import { seed } from './src/seed.js';
 import { createApi, ApiError } from './src/api.js';
-import { createOpenLibrary } from './src/catalog.js';
+import { createOpenLibrary, fillEras } from './src/catalog.js';
 import { userFromToken } from './src/auth.js';
 import { APP_NAME } from './public/js/config.js';
 
@@ -15,14 +15,15 @@ const PUBLIC = join(ROOT, 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 const SECURITY = {
-  'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob: https://covers.openlibrary.org https://archive.org https://*.archive.org; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'",
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob: https://covers.openlibrary.org https://archive.org https://*.archive.org; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'",
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin',
 };
 
 export function createApp({ dbFile = ':memory:', demo = true, openLibrary = createOpenLibrary() } = {}) {
   const db = openDatabase(dbFile);
   seed(db, { demo });
-  const routes = Object.entries(createApi({ db, openLibrary })).map(([key, handler]) => {
+  fillEras(db);
+  const routes = Object.entries(createApi({ db, openLibrary, demo })).map(([key, handler]) => {
     const [method, path] = key.split(' ');
     return { method, handler, pattern: new RegExp(`^${path.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`) };
   });

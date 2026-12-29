@@ -1,8 +1,9 @@
 // Τα δύο κουμπιά της αρχικής: «Πρότεινέ μου ένα ταξίδι» και «Πρόσθεσε έναν σταθμό». Ανοίγουν σε παράθυρο πάνω από το ράφι.
 import { html, api, toast, query } from './lib.js';
-import { cover, starsInput, timesInput, stepTimes } from './parts.js';
+import { cover, starsInput, timesInput, stepTimes, eraOptions } from './parts.js';
 import { ERA_BY_ID } from './eras.js';
 import { stampHit } from './passport.js';
+import { arrivedNote } from './circles.js';
 import { state, askLogin, show, step } from './app.js';
 
 export const tripDialog = html`<dialog class="trip" id="trip" aria-labelledby="trip-title"><button class="shut" type="button" aria-label="Κλείσιμο">×</button><div id="trip-body"></div><p class="form-error" id="trip-error" role="alert"></p></dialog>`;
@@ -105,18 +106,33 @@ export function mountTrips(box, own) {
         state.visited = r.visited;
         changed = true;
         if (!before || times > before.times) stampHit({ era: isNew && ERA_BY_ID[b.era], book: { id: b.id, title: b.title, rating, times } }, dialog);
-        finish(b, isNew, before, times);
+        finish(b, isNew, before, times, r.arrived);
       } catch (error) { trouble(error.message); submit.disabled = false; }
     });
   }
-  function finish(b, isNew, before, times) {
+  function finish(b, isNew, before, times, arrived = []) {
     turn += 1;
-    now = { kind: 'finish', args: [{ title: b.title, era: b.era }, isNew, Boolean(before), times] };
+    now = { kind: 'finish', args: [{ id: b.id, title: b.title, era: b.era }, isNew, Boolean(before), times, arrived] };
     body.innerHTML = html`<h2 id="trip-title" tabindex="-1">${before ? 'Αποθηκεύτηκε' : b.era ? `Ταξίδεψες ${ERA_BY_ID[b.era].to}!` : 'Άλλο ένα ταξίδι!'}</h2>
       <p>${before ? html`Έχεις διαβάσει το «${b.title}» ${times === 1 ? 'μία φορά' : `${times} φορές`}.` : isNew ? html`Το «${b.title}» σου έδωσε μια καινούργια εποχή και μια σφραγίδα βιβλίου.` : html`Το «${b.title}» μπήκε στο διαβατήριό σου με τη δική του σφραγίδα.`}</p>
+      ${arrived.length > 0 && html`<p><b>${arrivedNote(arrived)}</b></p>`}
+      ${!b.era && html`<form class="inline" id="when"><label class="grow">Σε ποια εποχή γίνεται η ιστορία;<select name="era" required><option value="">Διάλεξε εποχή</option>${eraOptions()}</select></label><button class="btn ghost" type="submit">Χρωμάτισέ τη</button><p class="muted tiny">Αν δεν έχει συγκεκριμένη εποχή, άφησέ το κενό.</p></form>`}
       <p class="actions"><a class="btn" href="/taxidi">Δες το διαβατήριο</a><button class="btn ghost" type="button" data-again>Πρόσθεσε κι άλλον σταθμό</button></p>`;
     open();
     body.querySelector('h2').focus();
+    body.querySelector('#when')?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const era = new FormData(event.target).get('era');
+      const submit = event.target.querySelector('[type=submit]');
+      submit.disabled = true;
+      try {
+        await api('POST', `/books/${b.id}/era`, { era });
+        const fresh = !state.visited[era];
+        state.visited = (await api('GET', '/me')).visited;
+        if (fresh) stampHit({ era: ERA_BY_ID[era] }, dialog);
+        finish({ ...b, era }, fresh, before, times, arrived);
+      } catch (error) { trouble(error.message); submit.disabled = false; }
+    });
   }
 
   body.addEventListener('click', (event) => {

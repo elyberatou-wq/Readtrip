@@ -4,6 +4,8 @@ import { insertBook, searchClause, GENRES, workKey } from './catalog.js';
 import { ERAS, ERA_BY_ID } from '../public/js/eras.js';
 import { recommend, lucky } from './recommend.js';
 import { normalize, toLatin, cleanIsbn, userKey } from './text.js';
+import { circleRoutes, arrivals } from './circles.js';
+import { resetDemo } from './demo.js';
 
 export class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -12,6 +14,7 @@ const fail = (status, message) => { throw new ApiError(status, message); };
 const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
 const whole = (value) => (Number.isInteger(Number(value)) && value !== null && value !== '' ? Number(value) : null);
 const PAGE = 30;
+const REPORTS_TO_HIDE = 3; // τόσοι διαφορετικοί αναγνώστες κρύβουν ένα μήνυμα από όλους
 
 const BOOK = `b.id, b.title, b.author, b.genre, b.first_year AS firstYear, b.publisher, b.edition_year AS editionYear, b.isbn, b.cover,
   b.era, b.place, b.source`;
@@ -19,7 +22,7 @@ const STATS = `(SELECT COUNT(*) FROM marks m WHERE m.book_id = b.id AND m.status
   (SELECT ROUND(AVG(m.rating), 1) FROM marks m WHERE m.book_id = b.id) AS average`;
 const PERSON = 'u.id AS userId, u.username, u.name, u.city, u.hue, u.is_demo AS demo';
 
-export function createApi({ db, openLibrary }) {
+export function createApi({ db, openLibrary, demo = true }) {
   const limiter = createLimiter();
   const chatLimiter = createLimiter(20, 60_000);
   const all = (sql, ...params) => db.prepare(sql).all(...params);
@@ -57,18 +60,49 @@ export function createApi({ db, openLibrary }) {
 
   const needRoom = (id) => one('SELECT * FROM rooms WHERE id = ?', whole(id) ?? -1) ?? fail(404, 'Δεν βρέθηκε αυτό το chat room.');
   const isMember = (roomId, user) => Boolean(user && one('SELECT 1 FROM members WHERE room_id = ? AND user_id = ?', roomId, user.id));
-  /** Τα τελευταία 100 μηνύματα μετά από ένα id, και ποια πρόσφατα έχουν σβηστεί. */
-  const messagesAfter = (roomId, after) => ({
-    messages: all(`SELECT * FROM (SELECT x.id, x.body, x.created_at AS at, x.book_id AS bookId, b.title AS bookTitle, ${PERSON}
-      FROM messages x JOIN users u ON u.id = x.user_id LEFT JOIN books b ON b.id = x.book_id
-      WHERE x.room_id = ? AND x.id > ? AND x.deleted = 0 ORDER BY x.id DESC LIMIT 100) ORDER BY id`, roomId, after),
-    deleted: all('SELECT id FROM messages WHERE room_id = ? AND deleted = 1 ORDER BY id DESC LIMIT 50', roomId).map((m) => m.id),
-  });
+  /** Η κουβέντα είναι ίδια στα δημόσια rooms και στις παρέες. Αλλάζει μόνο ο πίνακας όπου γράφονται τα μηνύματα. */
+  const chat = (table, place) => {
+    // Κρύβεται ό,τι σβήστηκε, ό,τι ανέφερα εγώ ή αρκετοί άλλοι, και ό,τι έγραψε κάποιος που έχω αποκλείσει.
+    const hidden = `(x.deleted = 1 OR EXISTS (SELECT 1 FROM blocks k WHERE k.user_id = ?1 AND k.blocked_id = x.user_id)
+      OR EXISTS (SELECT 1 FROM reports r WHERE r.place = '${table}' AND r.message_id = x.id AND r.user_id = ?1)
+      OR (SELECT COUNT(*) FROM reports r WHERE r.place = '${table}' AND r.message_id = x.id) >= ${REPORTS_TO_HIDE})`;
+    return {
+    /** Τα τελευταία 100 μηνύματα μετά από ένα id, και ποια πρόσφατα έχουν σβηστεί. */
+    after: (placeId, after, user) => ({
+      messages: all(`SELECT * FROM (SELECT x.id, x.body, x.created_at AS at, x.book_id AS bookId, b.title AS bookTitle, ${PERSON}
+        FROM ${table} x JOIN users u ON u.id = x.user_id LEFT JOIN books b ON b.id = x.book_id
+        WHERE x.${place} = ?2 AND x.id > ?3 AND NOT ${hidden} ORDER BY x.id DESC LIMIT 100) ORDER BY id`, user?.id ?? 0, placeId, after),
+      deleted: all(`SELECT x.id FROM ${table} x WHERE x.${place} = ?2 AND ${hidden} ORDER BY x.id DESC LIMIT 50`, user?.id ?? 0, placeId).map((m) => m.id),
+    }),
+    say(placeId, user, body, bookId = null) {
+      if (chatLimiter.blocked(user.id)) fail(429, 'Γράφεις πολύ γρήγορα. Περίμενε λίγο.');
+      const words = text(body, 1000) || fail(400, 'Γράψε ένα μήνυμα.');
+      chatLimiter.fail(user.id);
+      run(`INSERT INTO ${table} (${place}, user_id, book_id, body, created_at) VALUES (?, ?, ?, ?, ?)`, placeId, user.id, bookId, words, Date.now());
+    },
+    erase(id, user) {
+      const { changes } = run(`UPDATE ${table} SET deleted = 1, body = '' WHERE id = ? AND user_id = ?`, whole(id) ?? -1, user.id);
+      if (!changes) fail(404, 'Αυτό το μήνυμα δεν είναι δικό σου ή έχει ήδη σβηστεί.');
+      return { ok: true };
+    },
+    /** canSee: αν ο αναγνώστης έχει πρόσβαση στον χώρο όπου γράφτηκε το μήνυμα. */
+    report(id, user, on, canSee = () => true) {
+      const m = one(`SELECT id, user_id, ${place} AS place FROM ${table} WHERE id = ? AND deleted = 0`, whole(id) ?? -1);
+      if (!m || !canSee(m.place, user)) fail(404, 'Αυτό το μήνυμα δεν υπάρχει πια.');
+      if (m.user_id === user.id) fail(400, 'Το δικό σου μήνυμα μπορείς να το διαγράψεις.');
+      if (on) run('INSERT OR IGNORE INTO reports VALUES (?, ?, ?, ?)', table, m.id, user.id, Date.now());
+      else run('DELETE FROM reports WHERE place = ? AND message_id = ? AND user_id = ?', table, m.id, user.id);
+      return { reported: on };
+    },
+    };
+  };
+  const roomChat = chat('messages', 'room_id');
+  const messagesAfter = roomChat.after;
 
   const login = (ctx, userId) => { ctx.setSession(createSession(db, userId)); };
 
   return {
-    'GET /api/meta': () => ({ genres: GENRES }),
+    'GET /api/meta': () => ({ genres: GENRES, demo }),
     'GET /api/me': (ctx) => ({ user: publicUser(ctx.user), visited: ctx.user ? visited(ctx.user.id) : {} }),
 
     async 'POST /api/signup'(ctx) {
@@ -102,7 +136,28 @@ export function createApi({ db, openLibrary }) {
       return { user: publicUser(user), visited: visited(user.id) };
     },
 
+    /** «Δες ένα παράδειγμα»: ο ίδιος έτοιμος λογαριασμός για όλους, που ξαναστήνεται από την αρχή σε κάθε είσοδο. */
+    'POST /api/demo'(ctx) {
+      if (!demo) fail(404, 'Δεν υπάρχει λογαριασμός παραδείγματος.');
+      const id = resetDemo(db);
+      login(ctx, id);
+      return { user: publicUser(one('SELECT * FROM users WHERE id = ?', id)), visited: visited(id) };
+    },
+
     'POST /api/logout'(ctx) { endSession(db, ctx.token); ctx.setSession(null); return { ok: true }; },
+
+    /** Σβήνει τον λογαριασμό και ό,τι έγραψε. Θέλει τον κωδικό, για να μη γίνει κατά λάθος ή από άλλον. */
+    async 'DELETE /api/me'(ctx) {
+      const user = needUser(ctx);
+      if (user.is_demo) fail(403, 'Ο λογαριασμός του παραδείγματος δεν διαγράφεται.');
+      const key = `delete ${user.id}`;
+      if (limiter.blocked(key)) fail(429, 'Πολλές αποτυχημένες προσπάθειες. Δοκίμασε ξανά σε 10 λεπτά.');
+      if (!(await checkPassword(String(ctx.body.password ?? ''), user.password))) { limiter.fail(key); fail(403, 'Ο κωδικός δεν είναι σωστός.'); }
+      run('DELETE FROM users WHERE id = ?', user.id); // οι υπόλοιποι πίνακες καθαρίζουν μόνοι τους (ON DELETE CASCADE)
+      run('DELETE FROM circles WHERE id NOT IN (SELECT circle_id FROM circle_members)');
+      ctx.setSession(null);
+      return { ok: true };
+    },
 
     'PATCH /api/me'(ctx) {
       const user = needUser(ctx);
@@ -258,7 +313,8 @@ export function createApi({ db, openLibrary }) {
           spoiler = excluded.spoiler, recommend = excluded.recommend, updated_at = excluded.updated_at, times = excluded.times,
           read_at = CASE excluded.status WHEN 'read' THEN COALESCE(marks.read_at, excluded.read_at) END`,
         user.id, book.id, status, read ? rating : null, read ? text(ctx.body.review, 4000) : '', read && ctx.body.spoiler ? 1 : 0, read && ctx.body.recommend ? 1 : 0, Date.now(), read ? Date.now() : null, read ? times : 1);
-      return { mine: one('SELECT status, rating, review, spoiler, recommend, times FROM marks WHERE book_id = ? AND user_id = ?', book.id, user.id), visited: visited(user.id) };
+      return { mine: one('SELECT status, rating, review, spoiler, recommend, times FROM marks WHERE book_id = ? AND user_id = ?', book.id, user.id), visited: visited(user.id),
+        arrived: read ? arrivals(db, user.id) : [] };
     },
 
     'POST /api/books/:id/sightings'(ctx) {
@@ -307,6 +363,7 @@ export function createApi({ db, openLibrary }) {
         following: people(`SELECT ${PERSON} FROM follows f JOIN users u ON u.id = f.followed_id WHERE f.follower_id = ?`),
         isMe: me === u.id,
         iFollow: Boolean(one('SELECT 1 FROM follows WHERE follower_id = ? AND followed_id = ?', me, u.id)),
+        iBlock: Boolean(one('SELECT 1 FROM blocks WHERE user_id = ? AND blocked_id = ?', me, u.id)),
         match: me && me !== u.id ? matches(me).get(u.id) ?? null : null,
       };
     },
@@ -315,10 +372,24 @@ export function createApi({ db, openLibrary }) {
       const me = needUser(ctx);
       const u = needReader(ctx.params.username);
       if (u.id === me.id) fail(400, 'Δεν μπορείς να ακολουθήσεις τον εαυτό σου.');
+      if (ctx.body.on && one('SELECT 1 FROM blocks WHERE user_id = ? AND blocked_id = ?', me.id, u.id)) fail(400, 'Έχεις αποκλείσει αυτόν τον αναγνώστη.');
       if (ctx.body.on) run('INSERT OR IGNORE INTO follows VALUES (?, ?)', me.id, u.id);
       else run('DELETE FROM follows WHERE follower_id = ? AND followed_id = ?', me.id, u.id);
       return { iFollow: Boolean(ctx.body.on) };
     },
+
+    /** Αποκλεισμός: κρύβει τα μηνύματά του σε όλα τα chat και σταματά το ακολούθημα και από τις δύο πλευρές. */
+    'PUT /api/readers/:username/block'(ctx) {
+      const me = needUser(ctx);
+      const u = needReader(ctx.params.username);
+      if (u.id === me.id) fail(400, 'Δεν μπορείς να αποκλείσεις τον εαυτό σου.');
+      if (ctx.body.on) {
+        run('INSERT OR IGNORE INTO blocks VALUES (?, ?)', me.id, u.id);
+        run('DELETE FROM follows WHERE (follower_id = ?1 AND followed_id = ?2) OR (follower_id = ?2 AND followed_id = ?1)', me.id, u.id);
+      } else run('DELETE FROM blocks WHERE user_id = ? AND blocked_id = ?', me.id, u.id);
+      return { iBlock: Boolean(ctx.body.on) };
+    },
+    'GET /api/blocks'(ctx) { return { readers: all(`SELECT ${PERSON} FROM blocks k JOIN users u ON u.id = k.blocked_id WHERE k.user_id = ? ORDER BY u.name`, needUser(ctx).id) }; },
 
     /* ---- Chat rooms ---- */
     'GET /api/rooms'(ctx) {
@@ -342,7 +413,7 @@ export function createApi({ db, openLibrary }) {
         joined: isMember(room.id, ctx.user),
         members: all(`SELECT ${PERSON} FROM members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ? ORDER BY u.name LIMIT 100`, room.id),
         books: all(`SELECT ${BOOK}, ${STATS} FROM book_rooms br JOIN books b ON b.id = br.book_id WHERE br.room_id = ? ORDER BY readers DESC, b.cover IS NULL, b.title LIMIT 100`, room.id),
-        ...messagesAfter(room.id, 0),
+        ...messagesAfter(room.id, 0, ctx.user),
       };
     },
     'PUT /api/rooms/:id/membership'(ctx) {
@@ -352,23 +423,19 @@ export function createApi({ db, openLibrary }) {
       return { joined: Boolean(ctx.body.on) };
     },
     /** Ο browser ρωτά κάθε λίγα δευτερόλεπτα «τι νέο υπάρχει μετά το μήνυμα Χ;». */
-    'GET /api/rooms/:id/messages'(ctx) { return messagesAfter(needRoom(ctx.params.id).id, whole(ctx.query.get('after')) ?? 0); },
+    'GET /api/rooms/:id/messages'(ctx) { return messagesAfter(needRoom(ctx.params.id).id, whole(ctx.query.get('after')) ?? 0, ctx.user); },
     'POST /api/rooms/:id/messages'(ctx) {
       const user = needUser(ctx); const room = needRoom(ctx.params.id);
       if (!isMember(room.id, user)) fail(403, 'Μπες πρώτα στο room για να γράψεις.');
-      if (chatLimiter.blocked(user.id)) fail(429, 'Γράφεις πολύ γρήγορα. Περίμενε λίγο.');
-      const body = text(ctx.body.body, 1000) || fail(400, 'Γράψε ένα μήνυμα.');
       const bookId = whole(ctx.body.bookId);
       if (bookId !== null && !one('SELECT 1 FROM book_rooms WHERE book_id = ? AND room_id = ?', bookId, room.id)) fail(400, 'Αυτό το βιβλίο δεν ανήκει στο room.');
-      chatLimiter.fail(user.id);
-      run('INSERT INTO messages (room_id, user_id, book_id, body, created_at) VALUES (?, ?, ?, ?, ?)', room.id, user.id, bookId, body, Date.now());
-      return messagesAfter(room.id, whole(ctx.body.after) ?? 0);
+      roomChat.say(room.id, user, ctx.body.body, bookId);
+      return messagesAfter(room.id, whole(ctx.body.after) ?? 0, user);
     },
-    'DELETE /api/messages/:id'(ctx) {
-      const { changes } = run("UPDATE messages SET deleted = 1, body = '' WHERE id = ? AND user_id = ?", whole(ctx.params.id) ?? -1, needUser(ctx).id);
-      if (!changes) fail(404, 'Αυτό το μήνυμα δεν είναι δικό σου ή έχει ήδη σβηστεί.');
-      return { ok: true };
-    },
+    'DELETE /api/messages/:id'(ctx) { return roomChat.erase(ctx.params.id, needUser(ctx)); },
+    'PUT /api/messages/:id/report'(ctx) { return roomChat.report(ctx.params.id, needUser(ctx), Boolean(ctx.body.on)); },
+
+    ...circleRoutes({ db, all, one, run, fail, text, whole, needUser, needBook, BOOK, PERSON, STATS, chat: chat('circle_messages', 'circle_id') }),
 
     'GET /api/feed'(ctx) {
       const me = needUser(ctx);
