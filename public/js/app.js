@@ -3,6 +3,8 @@ import { html, api, toast } from './lib.js';
 import { APP_NAME } from './config.js';
 import { icon, avatar, empty, loading } from './parts.js';
 import { newKey, recall, remember, forgetAll, capture, restore } from './moments.js';
+import { wordmark } from './logo.js';
+import { eraOfLink, snapshot, enterEra, leaveEra } from './portal.js';
 import * as pages from './pages.js';
 import { circles, circle, invite } from './circles.js';
 import { recap } from './recap.js';
@@ -22,7 +24,7 @@ function drawMenus() {
   const here = location.pathname;
   const current = (path) => (path === '/' ? here === '/' : here === path || here.startsWith(`${path}/`)) ? html`aria-current="page"` : '';
   document.getElementById('top').innerHTML = html`<div class="wrap">
-    <a class="brand" href="/" aria-label="${APP_NAME}, αρχική">${APP_NAME}</a>
+    <a class="brand" href="/" aria-label="${APP_NAME}, αρχική"><img src="/mark.svg" alt="" width="46" height="46">${wordmark}</a>
     <nav aria-label="Κύρια πλοήγηση">${NAV.slice(1).map(([p, name]) => html`<a href="${p}" ${current(p)}>${name}</a>`)}</nav>
     <form class="find" role="search" action="/vivlia"><label class="sr" for="find">Αναζήτηση βιβλίου</label>${icon('search')}<input id="find" name="q" type="search" placeholder="Τίτλος, συγγραφέας ή ISBN" autocomplete="off"></form>
     ${state.me ? html`<a class="self" href="/anagnostes/${state.me.username}" aria-label="Το προφίλ μου">${avatar(state.me)}</a>` : html`<a class="btn small" href="/syndesi">Σύνδεση</a>`}
@@ -114,7 +116,11 @@ document.addEventListener('click', async (event) => {
   const href = a.getAttribute('href');
   if (!href.startsWith('/') || a.target) return;
   event.preventDefault();
-  go(href);
+  const era = eraOfLink(href);
+  const here = eraOfLink(location.href);
+  const before = era && era !== here ? snapshot(view) : null;
+  const ready = go(href);
+  if (before) enterEra(era, { from: event.detail ? { x: event.clientX, y: event.clientY } : null, here, ready, before });
 });
 document.addEventListener('submit', (event) => {
   if (!event.target.matches('form[action="/vivlia"]')) return;
@@ -124,7 +130,7 @@ document.addEventListener('submit', (event) => {
 });
 // Όταν ένα εξώφυλλο δεν φορτώσει, το αφαιρούμε και φαίνεται το σχεδιασμένο από κάτω.
 document.addEventListener('error', (event) => { if (event.target.matches?.('.cover img')) event.target.remove(); }, true);
-window.addEventListener('popstate', () => { rememberNow(); show({ moment: recall(history.state?.key) }); });
+window.addEventListener('popstate', () => { leaveEra(); rememberNow(); show({ moment: recall(history.state?.key) }); });
 window.addEventListener('pagehide', rememberNow);
 history.scrollRestoration = 'manual';
 if (!history.state?.key) history.replaceState({ key: newKey() }, '');

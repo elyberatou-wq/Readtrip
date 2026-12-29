@@ -2,6 +2,8 @@
 import { html, api, toast, ago, count, decimal, query } from './lib.js';
 import { icon, cover, bookGrid, bookCard, avatar, demoTag, reviewCard, timeline, eraShelf, sprig, vase, miniTimeline, centerTimeline, score, starsInput, timesInput, stepTimes, empty, eraOptions, shareStrip } from './parts.js';
 import { ERAS, ERA_BY_ID } from './eras.js';
+import { wordmark } from './logo.js';
+import { eraHead } from './scenes.js';
 import { APP_NAME } from './config.js';
 import { placesFor } from './places.js';
 import { passport, mountPassport, eraStamp, stampHit } from './passport.js';
@@ -16,7 +18,7 @@ const toEra = (id) => `/taxidi?epoxi=${id}`;
 const safePath = (p) => (/^\/(?![/\\])/.test(p ?? '') ? p : '/');
 
 /* ---------- Αρχική ---------- */
-const booklet = html`<a class="booklet-closed" href="/taxidi" aria-label="Το διαβατήριό μου"><i>${APP_NAME}</i><b>Διαβατήριο<br>αναγνώστη</b></a>`;
+const booklet = html`<a class="booklet-closed" href="/taxidi" aria-label="Το διαβατήριό μου"><i>${wordmark}</i><b>Διαβατήριο<br>αναγνώστη</b></a>`;
 
 export async function home() {
   const data = await api('GET', '/home');
@@ -274,7 +276,7 @@ export async function journey({ query: params }) {
   const pick = s && html`<section class="pick"><a href="/vivlia/${s.id}" tabindex="-1" aria-hidden="true">${cover(s, true)}</a><div><h2>${state.me ? `Δεν έχεις πάει ακόμα ${ERA_BY_ID[s.era].to}` : `Ταξίδεψε ${ERA_BY_ID[s.era].to}`}</h2><h3>${s.title}</h3><p class="muted">${s.author}</p><p>${s.description}</p><p class="actions"><a class="btn" href="/vivlia/${s.id}">Δες το βιβλίο</a></p></div></section>`;
   return {
     title: era ? era.name : 'Το ταξίδι μου',
-    body: html`<div class="section-head"><h1>${era ? era.name : 'Το ταξίδι μου στον χρόνο'}</h1>${era && html`<a href="/taxidi">Όλο το ταξίδι</a>`}</div>
+    body: html`${era ? eraHead(era, html`<a href="/taxidi">Όλο το ταξίδι</a>`) : html`<h1>Το ταξίδι μου στον χρόνο</h1>`}
       ${!era && html`<p class="lead">${state.me ? `Έχεις ταξιδέψει σε ${done} από τις ${TOTAL} εποχές. Πάτα μια στάση για να δεις τα βιβλία της.` : 'Κάθε βιβλίο χρωματίζει την εποχή όπου διαδραματίζεται η ιστορία του. Πάτα μια στάση για να δεις τα βιβλία της.'}</p>`}
       ${timeline({ visited: state.visited, link: toEra, current: era?.id, label: 'Το ταξίδι μου στον χρόνο' })}
       <p class="legend"><span><i class="s0" style="background:#e8d3b1"></i>Δεν πήγα ακόμα</span><span><i style="background:#f1bd62"></i>1 βιβλίο</span><span><i style="background:#e89f3c"></i>2</span><span><i style="background:#dc7f33"></i>3</span><span><i style="background:#cb6233"></i>4 και πάνω</span></p>

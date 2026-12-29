@@ -4,6 +4,7 @@ import { ERAS } from './eras.js';
 import { MOTIFS, INKS, TILT } from './passport.js';
 import { HEIGHTS, hueOf, initials } from './parts.js';
 import { APP_NAME } from './config.js';
+import { WORD } from './logo.js';
 
 export const W = 1080;
 export const H = 1920;
@@ -12,7 +13,15 @@ const CLOTH = ['#7a2323', '#575a22', '#a9452a', '#6b3049', '#8f5a12', '#4b2c1e']
 const SERIF = 'Didot, Georgia, serif'; const SANS = 'Neohellenic, sans-serif';
 
 /** Οι γραμματοσειρές πρέπει να έχουν φορτώσει πριν ζωγραφίσουμε, και ελληνικά και λατινικά. */
-export const fontsReady = () => Promise.all(['40px Didot', '40px Neohellenic', '700 40px Neohellenic'].map((f) => document.fonts.load(f, 'Αά1a')));
+export const fontsReady = () => Promise.all([...['40px Didot', '40px Neohellenic', '700 40px Neohellenic'].map((f) => document.fonts.load(f, 'Αά1a')), ...Object.keys(ART).map(artReady)]);
+/** Οι δύο μορφές του λογοτύπου: ολόκληρη η ετικέτα, και μόνο το σήμα. */
+const ART = { logo: null, mark: null };
+const artReady = (name) => (ART[name] ??= new Promise((done, fail) => {
+  const image = new Image();
+  image.onload = () => { ART[name].image = image; done(); };
+  image.onerror = () => { ART[name] = null; fail(new Error('Το λογότυπο δεν φορτώθηκε. Δοκίμασε ξανά.')); };
+  image.src = `/${name}.svg`;
+}));
 
 /* ---------- Βασικά εργαλεία ---------- */
 function wrap(ctx, text, max) {
@@ -65,9 +74,16 @@ function cloth(ctx, color = BRAND) {
   ctx.lineWidth = 2; box(ctx, 80, 80, W - 160, H - 160, 18); ctx.stroke();
 }
 function plate(ctx, y = 1600) {
-  ctx.fillStyle = BRAND; ctx.fillRect(W / 2 - 160, y, 320, 100);
-  ctx.strokeStyle = GOLD; ctx.lineWidth = 3; ctx.strokeRect(W / 2 - 150, y + 10, 300, 80);
-  write(ctx, APP_NAME, W / 2, y + 22, { size: 58, lines: 1, color: CREAM });
+  // Μια μικρή λευκή ετικέτα με το ίδιο σχήμα που έχει το πλαίσιο του λογοτύπου
+  const label = (gap, r) => {
+    const [l, t, right, b] = [W / 2 - 220 + gap, y - 12 + gap, W / 2 + 220 - gap, y + 112 - gap];
+    ctx.beginPath(); ctx.moveTo(l + r, t); ctx.lineTo(right - r, t); ctx.arc(right, t, r, Math.PI, Math.PI / 2, true); ctx.lineTo(right, b - r); ctx.arc(right, b, r, -Math.PI / 2, Math.PI, true);
+    ctx.lineTo(l + r, b); ctx.arc(l, b, r, 0, -Math.PI / 2, true); ctx.lineTo(l, t + r); ctx.arc(l, t, r, Math.PI / 2, 0, true); ctx.closePath();
+  };
+  label(0, 18); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#8a1a1a'; ctx.lineWidth = 5; ctx.stroke();
+  label(9, 18); ctx.strokeStyle = '#eeb038'; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.drawImage(ART.mark.image, W / 2 - 202, y - 2, 104, 104);
+  ctx.save(); ctx.translate(W / 2 - 88, y + 17); ctx.scale(WORD.scale(278), WORD.scale(278)); ctx.fillStyle = '#8a1a1a'; ctx.fill(new Path2D(WORD.path)); ctx.restore();
 }
 
 /* ---------- Σφραγίδες, εξώφυλλα, ράφι ---------- */
@@ -292,7 +308,7 @@ export function film(s) {
       sunny(ctx);
       shelf(ctx, s.eras, 1270, Math.floor(((t - 0.2) / 1.4) * Math.max(s.eras.length, 1)));
       write(ctx, 'Κάθε βιβλίο,', W / 2, 330, { size: 100, lines: 1 }); write(ctx, 'ένα ταξίδι στον χρόνο.', W / 2, 445, { size: 84, lines: 1, color: BRAND });
-      at(ctx, W / 2, 1480, { scale: 0.8 + 0.2 * ease((t - 1.5) / 0.4), alpha: ease((t - 1.5) / 0.4) }, () => { ctx.scale(1.5, 1.5); ctx.translate(-W / 2, -50); plate(ctx, 0); });
+      at(ctx, W / 2, 1545, { scale: 0.8 + 0.2 * ease((t - 1.5) / 0.4), alpha: ease((t - 1.5) / 0.4) }, () => ctx.drawImage(ART.logo.image, -200, -200, 400, 400));
     }],
   ].filter(Boolean);
   let ctx;

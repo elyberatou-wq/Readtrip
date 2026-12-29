@@ -4,6 +4,7 @@ import { html } from './lib.js';
 import { ERAS } from './eras.js';
 import { APP_NAME } from './config.js';
 import { avatar } from './parts.js';
+import { wordmark } from './logo.js';
 
 /** Ένα μικρό σχέδιο για κάθε εποχή, σε πλαίσιο 48x48. */
 export const MOTIFS = {
@@ -66,7 +67,7 @@ function pagesOf({ reader, marks, isMe, circle, members }) {
   const done = Object.keys(visits).length;
   const line = `P<${latin(APP_NAME)}<<${latin(circle ? circle.name : reader.username)}`.padEnd(34, '<').slice(0, 34);
   const pages = [
-    { name: 'Εξώφυλλο', kind: 'front', body: html`<div class="gilt"><span>${APP_NAME}</span><svg viewBox="0 0 120 120" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.500" stroke-linejoin="round" stroke-linecap="round"><circle cx="60" cy="60" r="52"/><circle cx="60" cy="60" r="46" stroke-width="1"/><path d="M60 44c-9-7-19-8-29-6v38c10-2 20-1 29 6 9-7 19-8 29-6V38c-10-2-20-1-29 6zM60 44v38M38 48c5-1 10 0 15 3M38 57c5-1 10 0 15 3M82 48c-5-1-10 0-15 3M82 57c-5-1-10 0-15 3"/></g></svg><b>${circle ? html`Κοινό<br>διαβατήριο` : html`Διαβατήριο<br>αναγνώστη`}</b></div>` },
+    { name: 'Εξώφυλλο', kind: 'front', body: html`<div class="gilt">${wordmark}<svg viewBox="0 0 120 120" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.500" stroke-linejoin="round" stroke-linecap="round"><circle cx="60" cy="60" r="52"/><circle cx="60" cy="60" r="46" stroke-width="1"/><path d="M60 44c-9-7-19-8-29-6v38c10-2 20-1 29 6 9-7 19-8 29-6V38c-10-2-20-1-29 6zM60 44v38M38 48c5-1 10 0 15 3M38 57c5-1 10 0 15 3M82 48c-5-1-10 0-15 3M82 57c-5-1-10 0-15 3"/></g></svg><b>${circle ? html`Κοινό<br>διαβατήριο` : html`Διαβατήριο<br>αναγνώστη`}</b></div>` },
     circle ? { name: 'Στοιχεία', kind: 'identity', body: html`<h3>Στοιχεία παρέας</h3><div class="holder"><span class="photo crowd">${members.slice(0, 6).map(avatar)}</span><dl>
         <div><dt>Όνομα</dt><dd>${circle.name}</dd></div><div><dt>Μέλη</dt><dd>${members.length > 5 ? `${firstNames(members).slice(0, 4).join(', ')} και άλλοι ${members.length - 4}` : firstNames(members).join(', ')}</dd></div>
         <div><dt>Ημερομηνία έκδοσης</dt><dd>${day(circle.since)}</dd></div><div><dt>Ταξίδια</dt><dd>${read.length}</dd></div><div><dt>Εποχές</dt><dd>${done} από τις ${ERAS.length}</dd></div></dl></div>
