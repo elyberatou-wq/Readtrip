@@ -105,5 +105,11 @@ async function sendFile(req, res, pathname) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 3000;
   const dbFile = process.env.DB_FILE || join(ROOT, 'data', 'readtrip.db');
-  createApp({ dbFile, demo: process.env.DEMO !== '0' }).listen(port, () => console.log(`${APP_NAME}: http://localhost:${port}`));
+  const server = createApp({ dbFile, demo: process.env.DEMO !== '0' });
+  server.on('error', (error) => {
+    if (error.code !== 'EADDRINUSE') throw error;
+    console.log(`Η θύρα ${port} χρησιμοποιείται ήδη. Αν το ${APP_NAME} τρέχει σε άλλο τερματικό, άνοιξε το http://localhost:${port}`);
+    process.exit(1);
+  });
+  server.listen(port, () => console.log(`${APP_NAME}: http://localhost:${port}`));
 }
