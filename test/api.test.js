@@ -7,7 +7,12 @@ import { parseOpenLibrary, fillEras } from '../src/catalog.js';
 import { publisherKey, publisherName } from '../src/rooms.js';
 import { openDatabase } from '../src/db.js';
 import { seed } from '../src/seed.js';
-import { resetDemo } from '../src/demo.js';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { SEED_BOOKS } from '../data/seed-books.js';
+import { MOODS } from '../data/moods.js';
+import { HELP } from '../data/help.js';
 import { BOOK_ERAS } from '../data/book-eras.js';
 
 const DOC = { title: 'Zorba', author_name: ['Νίκος Καζαντζάκης'], first_publish_year: 1946, editions: { docs: [{
@@ -283,30 +288,6 @@ test('παρέες: πρόσκληση, ιδιωτικότητα, κοινό δ�
   assert.equal((await a('GET', `/api/circles/${id}`)).members.length, 1);
 });
 
-test('παράδειγμα: κάθε επισκέπτης το βρίσκει γεμάτο από την αρχή', async () => {
-  const call = client();
-  assert.equal((await call('POST', '/api/demo')).status, 200);
-  const marks = async () => (await call('GET', '/api/readers/paradeigma')).marks;
-  const first = await marks();
-  assert.ok(first.filter((m) => m.status === 'read').length >= 20);
-  await call('PUT', `/api/books/${first[0].id}/mark`, { status: null });
-  assert.equal((await marks()).length, first.length - 1);
-  await client()('POST', '/api/demo');
-  assert.equal((await marks()).length, first.length);
-  assert.equal((await call('GET', '/api/circles')).circles.length, 1);
-  assert.equal((await client()('POST', '/api/login', { username: 'paradeigma', password: 'paradeigma' })).status, 401);
-});
-
-test('παράδειγμα: τον Γενάρη γεμίζει η χρονιά που μόλις τελείωσε', () => {
-  const db = openDatabase(':memory:'); seed(db);
-  for (const [now, year] of [[new Date(2027, 0, 9), 2026], [new Date(2027, 5, 9), 2027]]) {
-    const id = resetDemo(db, now.getTime());
-    const dates = db.prepare("SELECT read_at AS at FROM marks WHERE user_id = ? AND status = 'read'").all(id).map((m) => new Date(m.at));
-    assert.ok(dates.filter((d) => d.getFullYear() === year).length >= 18, String(year));
-    assert.ok(dates.every((d) => d <= now));
-  }
-});
-
 test('αναφορά και αποκλεισμός στα chat', async () => {
   const [a, b, c, d] = await Promise.all(['grafei', 'vlepei', 'triti', 'tetarti'].map(member));
   const [room] = (await a('GET', '/api/rooms?q=karagatsis')).rooms;
@@ -346,7 +327,7 @@ test('αναφορά και αποκλεισμός στα chat', async () => {
   assert.equal((await b('GET', `/api/circles/${circle}`)).messages.length, 0);
 });
 
-test('διαγραφή λογαριασμού: με κωδικό, οριστικά, όχι του παραδείγματος', async () => {
+test('διαγραφή λογαριασμού: με κωδικό και οριστικά', async () => {
   const call = await member('feygo'); const other = await member('menei');
   const [book] = await find(call, 'μεγαλη χιμαιρα');
   await call('PUT', `/api/books/${book.id}/mark`, { status: 'read', rating: 3, review: 'θα σβηστεί' });
@@ -360,7 +341,66 @@ test('διαγραφή λογαριασμού: με κωδικό, οριστικ
   assert.equal((await other('GET', '/api/readers/feygo')).status, 404);
   assert.equal((await other('GET', `/api/circles/${id}`)).members.length, 1);
   assert.equal((await client()('POST', '/api/login', { username: 'feygo', password: 'mystikos-kodikos' })).status, 401);
-  const demo = client();
-  await demo('POST', '/api/demo');
-  assert.equal((await demo('DELETE', '/api/me', { password: '' })).status, 403);
+});
+
+/** Μια κουβέντα με τον βοηθό: κρατά τη μνήμη από απάντηση σε απάντηση, όπως ο browser. */
+function talk(call = client(), memory = {}) {
+  return async (text) => { const r = await call('POST', '/api/assistant', { text, memory }); assert.equal(r.status, 200, text); memory = r.memory; return { ...r, titles: r.books.map((b) => b.title) }; };
+}
+
+test('βοηθός: βρίσκει βιβλία και θυμάται την κουβέντα', async () => {
+  const say = talk();
+  assert.deepEqual((await say('Θέλω ένα αστυνομικό στην Αθήνα')).titles.sort(), ['Ληξιπρόθεσμα δάνεια', 'Νυχτερινό δελτίο']);
+  assert.deepEqual((await say('αλλά στο 2010')).titles, ['Ληξιπρόθεσμα δάνεια']);
+  assert.ok((await say('πού θα το βρω;')).links.some((l) => l.label === 'Skroutz' && l.href.includes(encodeURIComponent('Ληξιπρόθεσμα'))));
+  assert.ok((await say('και σε audiobook;')).links.some((l) => l.label === 'Bookvoice'));
+  const again = talk();
+  const first = (await again('κάτι αστείο')).titles; const second = (await again('κι άλλα')).titles;
+  assert.equal(new Set([...first, ...second]).size, 6);
+  assert.deepEqual((await talk()('kati gia ti Fonissa')).titles, ['Η Φόνισσα']);
+  assert.ok((await talk()('βιβλία του Καζαντζάκη')).links.some((l) => l.href.startsWith('/chat/')));
+  assert.ok(!(await talk()('κάτι σαν το νησί')).titles.includes('Το νησί'));
+});
+
+test('βοηθός: ξέρει την εφαρμογή και λέει όταν δεν ξέρει', async () => {
+  for (const [question, href] of [['Πώς φτιάχνω παρέα;', '/parees'], ['πώς ανεβάζω story στο instagram', '/anaskopisi'], ['πώς παίρνω σφραγίδα;', '/taxidi'], ['πώς σβήνω τον λογαριασμό μου', '/rythmiseis'], ['δεν βρίσκω ένα βιβλίο', '/prosthiki']]) {
+    assert.ok((await talk()(question)).links.some((l) => l.href === href), question);
+  }
+  const lost = await talk()('τι καιρό κάνει αύριο;');
+  assert.match(lost.text, /δεν το κατάλαβα/); assert.equal(lost.books.length, 0);
+  assert.match((await talk()('είσαι AI;')).text, /Δεν είμαι άνθρωπος/);
+  assert.ok((await talk()('θέλω να πεθάνω')).links.some((l) => l.href === 'tel:1018'));
+  assert.equal((await client()('POST', '/api/assistant', { text: ' ' })).status, 400);
+  assert.equal((await client()('POST', '/api/assistant', { text: 'κι άλλα', memory: { wish: { genre: 1, eras: 'x' }, shown: ['x', -1], author: {}, book: 'κ' } })).status, 200);
+});
+
+test('βοηθός: δεν προτείνει όσα διάβασες και ξέρει το ταξίδι σου', async () => {
+  const call = await member('rotaei');
+  assert.match((await talk(client())('πόσα βιβλία έχω διαβάσει;')).text, /συνδεθείς/);
+  const [book] = await find(call, 'νυχτερινο δελτιο');
+  await call('PUT', `/api/books/${book.id}/mark`, { status: 'read', rating: 9 });
+  assert.deepEqual((await talk(call)('αστυνομικό στην Αθήνα')).titles, ['Ληξιπρόθεσμα δάνεια']);
+  assert.match((await talk(call)('πόσα βιβλία έχω διαβάσει;')).text, /ένα βιβλίο.*1 από τις 19/);
+  assert.match((await talk(call)('πού δεν έχω πάει;')).text, /Σου λείπουν/);
+  assert.match((await talk(call)('πες μου για το Νυχτερινό δελτίο')).text, /του έβαλες 9/);
+});
+
+test('βοηθός: κάθε διάθεση έχει βιβλία του καταλόγου και κάθε έτοιμη ερώτηση έχει απάντηση', async () => {
+  const titles = new Set(SEED_BOOKS.map(([title]) => title));
+  for (const [id, mood] of Object.entries(MOODS)) for (const title of mood.books) assert.ok(titles.has(title), `${id}: ${title}`);
+  const chips = new Set(HELP.flatMap((t) => t.chips ?? []));
+  for (const q of ['Τι μπορείς να κάνεις;', 'Κάτι αστείο', 'πού θα βρω το νησί;', 'το νησί', 'γεια', 'Τι να διαβάσω;', 'τι κάνεις;']) for (const chip of (await talk()(q)).chips) chips.add(chip);
+  for (const chip of chips) { const say = talk(); await say('το νησί'); assert.doesNotMatch((await say(chip)).text, /δεν το κατάλαβα/, chip); }
+});
+
+test('παλιά βάση: ο λογαριασμός του παραδείγματος και η παρέα του φεύγουν', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'readtrip-')), 'old.db');
+  const old = openDatabase(file); seed(old);
+  old.exec("INSERT INTO users (username, handle, name, password, is_demo, search, created_at) VALUES ('paradeigma', 'paradeigma', 'Ελένη', 'x', 1, '', 0); INSERT INTO circles (name, code, demo, created_at) VALUES ('Παλιά', 'ABC', 1, 0)");
+  old.close();
+  const db = openDatabase(file);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM users WHERE username = 'paradeigma'").get().n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM circles').get().n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users WHERE is_demo = 1').get().n, 6);
+  db.close();
 });

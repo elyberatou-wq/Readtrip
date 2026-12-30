@@ -8,8 +8,9 @@ import { eraOfLink, snapshot, enterEra, leaveEra } from './portal.js';
 import * as pages from './pages.js';
 import { circles, circle, invite } from './circles.js';
 import { recap } from './recap.js';
+import { mountAssistant, forgetTalk } from './assistant.js';
 
-export const state = { me: null, visited: {}, genres: [], demo: false };
+export const state = { me: null, visited: {}, genres: [] };
 const view = document.getElementById('view');
 
 const ROUTES = [
@@ -28,7 +29,7 @@ function drawMenus() {
     <nav aria-label="Κύρια πλοήγηση">${NAV.slice(1).map(([p, name]) => html`<a href="${p}" ${current(p)}>${name}</a>`)}</nav>
     <form class="find" role="search" action="/vivlia"><label class="sr" for="find">Αναζήτηση βιβλίου</label>${icon('search')}<input id="find" name="q" type="search" placeholder="Τίτλος, συγγραφέας ή ISBN" autocomplete="off"></form>
     ${state.me ? html`<a class="self" href="/anagnostes/${state.me.username}" aria-label="Το προφίλ μου">${avatar(state.me)}</a>` : html`<a class="btn small" href="/syndesi">Σύνδεση</a>`}
-  </div>${state.me?.demo ? html`<p class="demo-bar"><span>Βλέπεις έναν δοκιμαστικό λογαριασμό. Πάτα ό,τι θέλεις.</span> <button class="linky" type="button" data-own>Φτιάξε τον δικό σου</button></p>` : ''}`;
+  </div>`;
   document.getElementById('tabs').innerHTML = html`${NAV.slice(0, 6).map(([p, name, i]) => html`<a href="${p}" ${current(p)}>${icon(i)}<span>${name}</span></a>`)}`;
 }
 
@@ -82,7 +83,7 @@ export function step() {
   history.pushState({ key, depth: (history.state?.depth ?? 0) + 1 }, '');
   if (shown) shown.key = key;
 }
-export function signedIn({ user, visited }) { if (state.me && !user) { shown = null; forgetAll(); } state.me = user; if (visited) state.visited = visited; }
+export function signedIn({ user, visited }) { if (state.me && !user) { shown = null; forgetAll(); forgetTalk(); } state.me = user; if (visited) state.visited = visited; }
 /** Αν δεν υπάρχει σύνδεση, στέλνει στη σελίδα σύνδεσης και μετά γυρίζει πίσω. */
 export function askLogin() {
   if (state.me) return false;
@@ -99,15 +100,6 @@ document.addEventListener('click', async (event) => {
       const r = await api('PUT', `/reviews/${like.dataset.like}/like`, { on: like.getAttribute('aria-pressed') !== 'true' });
       like.setAttribute('aria-pressed', r.liked ? 'true' : 'false');
       like.querySelector('span').textContent = r.likes;
-    } catch (error) { toast(error.message); }
-    return;
-  }
-  if (event.target.closest('[data-demo], [data-own]')) {
-    const own = event.target.closest('[data-own]');
-    try {
-      if (own) await api('POST', '/logout');
-      signedIn(own ? { user: null, visited: {} } : await api('POST', '/demo'));
-      go(own ? '/eggrafi' : '/taxidi');
     } catch (error) { toast(error.message); }
     return;
   }
@@ -138,6 +130,7 @@ if (!history.state?.key) history.replaceState({ key: newKey() }, '');
 try {
   const [meta, me] = await Promise.all([api('GET', '/meta'), api('GET', '/me')]);
   Object.assign(state, meta);
+  mountAssistant();
   signedIn(me);
   await show({ moment: recall(history.state.key) });
 } catch (error) {

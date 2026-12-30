@@ -23,7 +23,7 @@ export function createApp({ dbFile = ':memory:', demo = true, openLibrary = crea
   const db = openDatabase(dbFile);
   seed(db, { demo });
   fillEras(db);
-  const routes = Object.entries(createApi({ db, openLibrary, demo })).map(([key, handler]) => {
+  const routes = Object.entries(createApi({ db, openLibrary })).map(([key, handler]) => {
     const [method, path] = key.split(' ');
     return { method, handler, pattern: new RegExp(`^${path.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`) };
   });

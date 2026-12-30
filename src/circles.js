@@ -74,7 +74,7 @@ export function circleRoutes({ db, all, one, run, fail, text, whole, needUser, n
       }
       const stop = circle.stop_book && one(`SELECT ${BOOK}, b.work, b.description, ${STATS} FROM books b WHERE b.id = ?`, circle.stop_book);
       return {
-        circle: { id, name: circle.name, code: circle.code, since: circle.created_at, demo: circle.demo },
+        circle: { id, name: circle.name, code: circle.code, since: circle.created_at },
         members: members.map((m) => ({ ...m, visited: eraCounts(reads.filter((r) => r.userId === m.userId)), books: new Set(reads.filter((r) => r.userId === m.userId).map((r) => r.work)).size })),
         visited: eraCounts(reads),
         marks: [...works.values()],

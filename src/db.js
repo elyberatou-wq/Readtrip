@@ -184,5 +184,7 @@ export function openDatabase(file) {
     for (const u of db.prepare('SELECT id, username FROM users').all()) db.prepare('UPDATE users SET handle = ? WHERE id = ?').run(userKey(u.username), u.id);
   }
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_handle ON users(handle)');
+  // Ο παλιός λογαριασμός παραδείγματος και η παρέα του δεν υπάρχουν πια.
+  db.exec("DELETE FROM users WHERE username = 'paradeigma' AND is_demo = 1; DELETE FROM circles WHERE demo = 1");
   return db;
 }

@@ -5,7 +5,7 @@ import { ERAS, ERA_BY_ID } from '../public/js/eras.js';
 import { recommend, lucky } from './recommend.js';
 import { normalize, toLatin, cleanIsbn, userKey } from './text.js';
 import { circleRoutes, arrivals } from './circles.js';
-import { resetDemo } from './demo.js';
+import { createAssistant } from './assistant.js';
 
 export class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -22,7 +22,7 @@ const STATS = `(SELECT COUNT(*) FROM marks m WHERE m.book_id = b.id AND m.status
   (SELECT ROUND(AVG(m.rating), 1) FROM marks m WHERE m.book_id = b.id) AS average`;
 const PERSON = 'u.id AS userId, u.username, u.name, u.city, u.hue, u.is_demo AS demo';
 
-export function createApi({ db, openLibrary, demo = true }) {
+export function createApi({ db, openLibrary }) {
   const limiter = createLimiter();
   const chatLimiter = createLimiter(20, 60_000);
   const all = (sql, ...params) => db.prepare(sql).all(...params);
@@ -99,10 +99,29 @@ export function createApi({ db, openLibrary, demo = true }) {
   const roomChat = chat('messages', 'room_id');
   const messagesAfter = roomChat.after;
 
+  /** Μία πρόταση για τον αναγνώστη, με τους λόγους της. Χωρίς σύνδεση, ή με random, βγαίνει στην τύχη. */
+  const unread = (me) => all(`SELECT ${BOOK}, b.description, ${STATS} FROM books b
+    WHERE b.work NOT IN (SELECT x.work FROM marks m JOIN books x ON x.id = m.book_id WHERE m.user_id = ? AND m.status = 'read')`, me);
+  const suggest = (user, { random = false, skip = [] } = {}) => {
+    const me = user?.id ?? 0;
+    const candidates = unread(me).filter((b) => !skip.includes(b.id));
+    if (!me || random) return lucky({ candidates, been: me ? new Set(Object.keys(visited(me))) : null });
+    const mine = all(`SELECT b.title, b.author, b.genre, b.era, m.rating FROM marks m JOIN books b ON b.id = m.book_id WHERE m.user_id = ? AND m.status = 'read'`, me);
+    const fans = new Map();
+    for (const [id, { percent }] of [...matches(me)].filter(([, m]) => m.percent >= 70).sort((x, y) => x[1].percent - y[1].percent)) {
+      const { name, demo } = one('SELECT name, is_demo AS demo FROM users WHERE id = ?', id);
+      for (const m of all('SELECT book_id, rating FROM marks WHERE user_id = ? AND rating >= 8', id)) fans.set(m.book_id, { name, demo, percent, rating: m.rating });
+    }
+    return recommend({ mine, candidates, fans });
+  };
+  const helpLimiter = createLimiter(20, 60_000);
+  const guestLimiter = createLimiter(60, 60_000);
+  const assistant = createAssistant({ all, one, BOOK, STATS, unread, visited, suggest });
+
   const login = (ctx, userId) => { ctx.setSession(createSession(db, userId)); };
 
   return {
-    'GET /api/meta': () => ({ genres: GENRES, demo }),
+    'GET /api/meta': () => ({ genres: GENRES }),
     'GET /api/me': (ctx) => ({ user: publicUser(ctx.user), visited: ctx.user ? visited(ctx.user.id) : {} }),
 
     async 'POST /api/signup'(ctx) {
@@ -136,20 +155,11 @@ export function createApi({ db, openLibrary, demo = true }) {
       return { user: publicUser(user), visited: visited(user.id) };
     },
 
-    /** «Δες ένα παράδειγμα»: ο ίδιος έτοιμος λογαριασμός για όλους, που ξαναστήνεται από την αρχή σε κάθε είσοδο. */
-    'POST /api/demo'(ctx) {
-      if (!demo) fail(404, 'Δεν υπάρχει λογαριασμός παραδείγματος.');
-      const id = resetDemo(db);
-      login(ctx, id);
-      return { user: publicUser(one('SELECT * FROM users WHERE id = ?', id)), visited: visited(id) };
-    },
-
     'POST /api/logout'(ctx) { endSession(db, ctx.token); ctx.setSession(null); return { ok: true }; },
 
     /** Σβήνει τον λογαριασμό και ό,τι έγραψε. Θέλει τον κωδικό, για να μη γίνει κατά λάθος ή από άλλον. */
     async 'DELETE /api/me'(ctx) {
       const user = needUser(ctx);
-      if (user.is_demo) fail(403, 'Ο λογαριασμός του παραδείγματος δεν διαγράφεται.');
       const key = `delete ${user.id}`;
       if (limiter.blocked(key)) fail(429, 'Πολλές αποτυχημένες προσπάθειες. Δοκίμασε ξανά σε 10 λεπτά.');
       if (!(await checkPassword(String(ctx.body.password ?? ''), user.password))) { limiter.fail(key); fail(403, 'Ο κωδικός δεν είναι σωστός.'); }
@@ -191,21 +201,17 @@ export function createApi({ db, openLibrary, demo = true }) {
     },
 
     /** «Πρότεινέ μου ένα ταξίδι»: τυχαίο αδιάβαστο, ή ό,τι ταιριάζει σε εποχή όπου δεν έχει πάει. Το not έχει όσα μόλις προτάθηκαν. */
-    'GET /api/recommend'(ctx) {
-      const me = ctx.user?.id ?? 0;
-      const skip = new Set(String(ctx.query.get('not') ?? '').split(',').map(Number));
-      const candidates = all(`SELECT ${BOOK}, b.description, ${STATS} FROM books b
-        WHERE b.work NOT IN (SELECT x.work FROM marks m JOIN books x ON x.id = m.book_id WHERE m.user_id = ? AND m.status = 'read')`, me).filter((b) => !skip.has(b.id));
-      if (!me || ctx.query.get('mode') === 'random') {
-        return lucky({ candidates, been: me ? new Set(Object.keys(visited(me))) : null }) ?? { book: null, reasons: [] };
-      }
-      const mine = all(`SELECT b.title, b.author, b.genre, b.era, m.rating FROM marks m JOIN books b ON b.id = m.book_id WHERE m.user_id = ? AND m.status = 'read'`, me);
-      const fans = new Map();
-      for (const [id, { percent }] of [...matches(me)].filter(([, m]) => m.percent >= 70).sort((x, y) => x[1].percent - y[1].percent)) {
-        const { name, demo } = one('SELECT name, is_demo AS demo FROM users WHERE id = ?', id);
-        for (const m of all('SELECT book_id, rating FROM marks WHERE user_id = ? AND rating >= 8', id)) fans.set(m.book_id, { name, demo, percent, rating: m.rating });
-      }
-      return recommend({ mine, candidates, fans }) ?? { book: null, reasons: [] };
+    'GET /api/recommend': (ctx) => suggest(ctx.user, { random: ctx.query.get('mode') === 'random', skip: String(ctx.query.get('not') ?? '').split(',').map(Number) })
+      ?? { book: null, reasons: [] },
+
+    /** Ο βοηθός. Ό,τι γράφει κανείς εδώ δεν αποθηκεύεται πουθενά στον server. */
+    'POST /api/assistant'(ctx) {
+      const who = ctx.user ? `user ${ctx.user.id}` : 'guests';
+      const limit = ctx.user ? helpLimiter : guestLimiter;
+      if (limit.blocked(who)) fail(429, 'Μου γράφεις πολύ γρήγορα. Περίμενε λίγο.');
+      const question = text(ctx.body.text, 500) || fail(400, 'Γράψε μια ερώτηση.');
+      limit.fail(who);
+      return assistant.reply(question, { user: ctx.user, memory: ctx.body.memory });
     },
 
     'GET /api/books'(ctx) {

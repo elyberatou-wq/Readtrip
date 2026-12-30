@@ -28,7 +28,7 @@ export async function home() {
     body: html`
       <section class="hero">
         <div class="hero-text"><h1>Το επόμενο ταξίδι σου ξεκινά <em>από μια σελίδα.</em></h1>
-          <p class="actions"><button class="btn big-btn" type="button" id="suggest">Πρότεινέ μου ένα ταξίδι<small>Εκεί που δεν έχεις πάει ή στην τύχη</small></button><button class="btn ghost big-btn" type="button" id="been">Πρόσθεσε έναν σταθμό<small>Ένα βιβλίο που τελείωσες</small></button></p>${!state.me && state.demo && html`<p>Πρώτη φορά εδώ; <button class="linky" type="button" data-demo>Δες ένα παράδειγμα</button></p>`}</div>
+          <p class="actions"><button class="btn big-btn" type="button" id="suggest">Πρότεινέ μου ένα ταξίδι<small>Εκεί που δεν έχεις πάει ή στην τύχη</small></button><button class="btn ghost big-btn" type="button" id="been">Πρόσθεσε έναν σταθμό<small>Ένα βιβλίο που τελείωσες</small></button></p>${!state.me && html`<p>Πρώτη φορά εδώ; <button class="linky" type="button" data-ask>Ρώτα τον βοηθό</button></p>`}</div>
         <div class="window" aria-hidden="true">${sprig}</div>
         <div class="bookcase">${booklet}
           ${eraShelf({ visited: state.me && state.visited, link: toEra, label: state.me ? `Το ταξίδι μου: ${done} από τις ${TOTAL} εποχές` : 'Οι εποχές που μπορείς να επισκεφτείς' })}
@@ -438,8 +438,7 @@ export function login({ query: params }) {
     title: 'Σύνδεση', className: 'narrow form-page',
     body: html`<h1>Σύνδεση</h1><form class="stack" id="login"><label>Όνομα χρήστη<input name="username" autocomplete="username" autocapitalize="none" required></label>
       <label>Κωδικός<input name="password" type="password" autocomplete="current-password" required></label><p class="form-error" role="alert"></p><button class="btn" type="submit">Σύνδεση</button></form>
-      <p>Πρώτη φορά εδώ; <a href="/eggrafi?${query({ meta: next })}">Φτιάξε λογαριασμό</a></p>
-      ${state.demo && html`<p>Θέλεις πρώτα να δεις πώς είναι; <button class="linky" type="button" data-demo>Δες ένα παράδειγμα</button></p>`}`,
+      <p>Πρώτη φορά εδώ; <a href="/eggrafi?${query({ meta: next })}">Φτιάξε λογαριασμό</a></p>`,
     mount(box) { onSubmit(box.querySelector('#login'), async (body) => { signedIn(await api('POST', '/login', body)); go(next, true); }); },
   };
 }
@@ -484,9 +483,9 @@ export async function settings() {
       <fieldset class="hues"><legend>Χρώμα</legend>${[0, 1, 2, 3, 4, 5].map((h) => html`<label><input type="radio" name="hue" value="${h}" ${h === u.hue ? html`checked` : ''}><span class="avatar hue-${h}"></span><span class="sr">Χρώμα ${h + 1}</span></label>`)}</fieldset>
       <p class="form-error" role="alert"></p><button class="btn" type="submit">Αποθήκευση</button></form>
       ${blocked.length > 0 && html`<section class="danger"><h2>Αποκλεισμένοι</h2><ul>${blocked.map((p) => html`<li><a class="person" href="/anagnostes/${p.username}">${avatar(p)}${p.name}</a><button class="btn ghost small" type="button" data-unblock="${p.username}">Άρση αποκλεισμού</button></li>`)}</ul></section>`}
-      <section class="danger"><h2>Διαγραφή λογαριασμού</h2>${u.demo ? html`<p class="muted">Ο λογαριασμός του παραδείγματος δεν διαγράφεται.</p>` : html`<details><summary>Θέλω να διαγράψω τον λογαριασμό μου</summary>
+      <section class="danger"><h2>Διαγραφή λογαριασμού</h2><details><summary>Θέλω να διαγράψω τον λογαριασμό μου</summary>
         <form class="stack" id="erase"><p>Θα σβηστούν οριστικά το διαβατήριο, οι κριτικές, τα μηνύματα και οι λίστες σου. Δεν υπάρχει αναίρεση.</p>
-          <label>Γράψε τον κωδικό σου για επιβεβαίωση<input type="password" name="password" autocomplete="current-password" required></label><p class="form-error" role="alert"></p><button class="btn" type="submit">Διαγραφή για πάντα</button></form></details>`}</section>`,
+          <label>Γράψε τον κωδικό σου για επιβεβαίωση<input type="password" name="password" autocomplete="current-password" required></label><p class="form-error" role="alert"></p><button class="btn" type="submit">Διαγραφή για πάντα</button></form></details></section>`,
     mount(box) {
       button(box, '[data-unblock]', async (el) => { try { await api('PUT', `/readers/${encodeURIComponent(el.dataset.unblock)}/block`, { on: false }); show({ keepScroll: true }); } catch (error) { toast(error.message); } });
       onSubmit(box.querySelector('#erase'), async (body) => { await api('DELETE', '/me', body); signedIn({ user: null, visited: {} }); go('/'); toast('Ο λογαριασμός σου διαγράφηκε.'); });
