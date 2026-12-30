@@ -40,7 +40,7 @@ export function sumUp(marks, period, { name, members }) {
   return {
     period: period.title, name, books, eras, best, heard: books.filter((b) => b.heard).length,
     top: topN >= 2 && topN !== nextN ? { era: ERA_BY_ID[topId], n: topN } : null, // σε ισοπαλία δεν υπάρχει «πιο πολύ»
-    members: members?.map((m) => ({ name: m.name, hue: m.hue, n: books.filter((b) => b.who.some((w) => w.userId === m.userId)).length })).sort((a, b) => b.n - a.n),
+    members: members?.map((m) => ({ id: `member ${m.userId}`, cover: m.photo, name: m.name, hue: m.hue, n: books.filter((b) => b.who.some((w) => w.userId === m.userId)).length })).sort((a, b) => b.n - a.n),
   };
 }
 
@@ -109,7 +109,7 @@ export async function recap({ query: params }) {
       })));
       const start = fontsReady().then(async () => {
         paint();
-        story.pics = await pictures(story.books);
+        story.pics = await pictures([...story.books, ...(story.members ?? [])]);
         if (stop.signal.aborted) return;
         paint();
         await prepare();

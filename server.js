@@ -55,7 +55,10 @@ export function createApp({ dbFile = ':memory:', demo = true, openLibrary = crea
         res.setHeader('Set-Cookie', `session=${session?.token ?? ''}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${session?.maxAge ?? 0}${secure}`);
       },
     };
-    sendJson(res, 200, await route.handler(ctx));
+    const answer = await route.handler(ctx);
+    // Μόνο οι φωτογραφίες προφίλ δεν είναι JSON. Η διεύθυνσή τους αλλάζει όταν αλλάξει η φωτογραφία.
+    if (!Buffer.isBuffer(answer)) return sendJson(res, 200, answer);
+    res.writeHead(200, { ...SECURITY, 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable' }).end(answer);
   }
   return server;
 }

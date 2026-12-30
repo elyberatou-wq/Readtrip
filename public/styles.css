@@ -294,3 +294,13 @@ section { display: grid; gap: 1.2rem; align-content: start; min-width: 0; }
   .assistant { inset: 0; width: 100%; height: 100dvh; border: 0; border-radius: 0; padding-bottom: env(safe-area-inset-bottom); } .asking { overflow: hidden; }
 }
 @media print { .ask, .assistant { display: none; } }
+
+/* Φωτογραφία προφίλ */
+.avatar { position: relative; overflow: hidden; } .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.photo.real { overflow: hidden; } .photo.real .avatar { width: 100%; height: 100%; border-radius: 0; }
+.bio { white-space: pre-line; overflow-wrap: anywhere; } .people li > p { overflow-wrap: anywhere; }
+.my-face { text-decoration: none; position: relative; display: block; border-radius: 50%; color: var(--card); } .profile-head .my-face .avatar { width: 96px; height: 96px; font-size: 2rem; display: grid; }
+.my-face i { position: absolute; right: -4px; bottom: -2px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--brand); border: 2px solid var(--card); } .my-face i .icon { width: 18px; height: 18px; } .my-face:hover i { background: #5d1717; }
+.portrait { display: grid; gap: .8rem; justify-items: start; } .portrait legend { font-weight: 550; margin-bottom: .5rem; } .face-now .avatar { width: 112px; height: 112px; font-size: 2.3rem; display: grid; }
+.face-crop:not([hidden]) { display: grid; gap: .6rem; justify-items: start; } .face-crop canvas { width: 220px; height: 220px; border-radius: 50%; cursor: grab; touch-action: none; outline-offset: 3px; } .face-crop canvas:active { cursor: grabbing; } .face-crop input { width: 220px; accent-color: var(--brand); padding: 0; }
+.pick-file { position: relative; overflow: hidden; cursor: pointer; } .pick-file input { position: absolute; inset: 0; opacity: 0; pointer-events: none; } .pick-file:focus-within { outline: 3px solid var(--sun); outline-offset: 2px; }

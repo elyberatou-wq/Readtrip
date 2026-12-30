@@ -13,6 +13,13 @@ export class ApiError extends Error {
 const fail = (status, message) => { throw new ApiError(status, message); };
 const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
 const whole = (value) => (Number.isInteger(Number(value)) && value !== null && value !== '' ? Number(value) : null);
+/** undefined: καμία αλλαγή, null: αφαίρεση, αλλιώς τα bytes μιας εικόνας JPEG. */
+function readPhoto(value) {
+  if (value === undefined || value === null) return value;
+  const data = typeof value === 'string' && value.length < 300_000 && /^data:image\/jpeg;base64,([A-Za-z0-9+/]+=*)$/.exec(value)?.[1];
+  const bytes = Buffer.from(data || '', 'base64');
+  return bytes.subarray(0, 3).toString('hex') === 'ffd8ff' ? bytes : fail(400, 'Αυτή η φωτογραφία δεν μπορεί να αποθηκευτεί.');
+}
 const PAGE = 30;
 const REPORTS_TO_HIDE = 3; // τόσοι διαφορετικοί αναγνώστες κρύβουν ένα μήνυμα από όλους
 
@@ -20,7 +27,7 @@ const BOOK = `b.id, b.title, b.author, b.genre, b.first_year AS firstYear, b.pub
   b.era, b.place, b.source`;
 const STATS = `(SELECT COUNT(*) FROM marks m WHERE m.book_id = b.id AND m.status = 'read') AS readers,
   (SELECT ROUND(AVG(m.rating), 1) FROM marks m WHERE m.book_id = b.id) AS average`;
-const PERSON = 'u.id AS userId, u.username, u.name, u.city, u.hue, u.is_demo AS demo';
+const PERSON = "u.id AS userId, u.username, u.name, u.city, u.hue, u.is_demo AS demo, '/api/photos/' || u.id || '?v=' || u.photo AS photo";
 
 export function createApi({ db, openLibrary }) {
   const limiter = createLimiter();
@@ -33,7 +40,7 @@ export function createApi({ db, openLibrary }) {
   const needBook = (id) => one('SELECT * FROM books WHERE id = ?', whole(id) ?? -1) ?? fail(404, 'Δεν βρέθηκε αυτό το βιβλίο.');
   const needReader = (username) => one('SELECT * FROM users WHERE handle = ?', userKey(username))
     ?? fail(404, 'Δεν βρέθηκε αυτός ο αναγνώστης.');
-  const publicUser = (u) => u && ({ id: u.id, username: u.username, name: u.name, bio: u.bio, city: u.city, hue: u.hue, demo: u.is_demo, since: u.created_at });
+  const publicUser = (u) => u && ({ id: u.id, username: u.username, name: u.name, bio: u.bio, city: u.city, hue: u.hue, photo: u.photo && `/api/photos/${u.id}?v=${u.photo}`, demo: u.is_demo, since: u.created_at });
   const userSearch = (u) => { const s = `${u.name} ${u.username} ${u.city}`; return `${normalize(s)} ${toLatin(s)}`; };
 
   /** Κριτικές και βαθμολογίες, με το ποιος τις έγραψε και πόσοι τις ξεχώρισαν. */
@@ -173,9 +180,18 @@ export function createApi({ db, openLibrary }) {
       const user = needUser(ctx);
       const next = { username: user.username, name: text(ctx.body.name, 60) || fail(400, 'Το όνομα δεν μπορεί να είναι κενό.'), city: text(ctx.body.city, 60) };
       const hue = whole(ctx.body.hue);
+      const photo = readPhoto(ctx.body.photo);
       run('UPDATE users SET name = ?, bio = ?, city = ?, hue = ?, search = ? WHERE id = ?', next.name, text(ctx.body.bio, 240), next.city,
         hue !== null && hue >= 0 && hue < 6 ? hue : user.hue, userSearch(next), user.id);
+      if (photo) run('INSERT INTO photos (user_id, data) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data', user.id, photo);
+      if (photo === null) run('DELETE FROM photos WHERE user_id = ?', user.id);
+      if (photo !== undefined) run('UPDATE users SET photo = ? WHERE id = ?', photo && Date.now(), user.id);
       return { user: publicUser(one('SELECT * FROM users WHERE id = ?', user.id)) };
+    },
+
+    'GET /api/photos/:id'(ctx) {
+      const photo = one('SELECT data FROM photos WHERE user_id = ?', whole(ctx.params.id) ?? -1) ?? fail(404, 'Δεν υπάρχει φωτογραφία.');
+      return Buffer.from(photo.data);
     },
 
     'GET /api/home'(ctx) {

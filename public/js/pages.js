@@ -1,5 +1,6 @@
 // Οι σελίδες. Κάθε συνάρτηση φέρνει δεδομένα και επιστρέφει τίτλο, HTML και (αν χρειάζεται) mount για τα κουμπιά της.
 import { html, api, toast, ago, count, decimal, query } from './lib.js';
+import { facePicker, mountFace } from './face.js';
 import { icon, cover, bookGrid, bookCard, avatar, demoTag, reviewCard, timeline, eraShelf, sprig, vase, miniTimeline, centerTimeline, score, starsInput, timesInput, stepTimes, empty, eraOptions, shareStrip } from './parts.js';
 import { ERAS, ERA_BY_ID } from './eras.js';
 import { wordmark } from './logo.js';
@@ -398,7 +399,7 @@ export async function reader({ params, query: search }) {
   return {
     title: r.name, className: 'profile',
     body: html`<header class="profile-head">
-        <div>${avatar(r)}<h1>${r.name}</h1><p class="muted">@${r.username}${r.city && html`, ${r.city}`} ${demoTag(r)}</p>${r.bio && html`<p class="lead">${r.bio}</p>`}
+        <div>${d.isMe ? html`<a class="my-face" href="/rythmiseis" aria-label="${r.photo ? 'Άλλαξε φωτογραφία' : 'Βάλε φωτογραφία'}">${avatar(r)}<i>${icon('camera')}</i></a>` : avatar(r)}<h1>${r.name}</h1><p class="muted">@${r.username}${r.city && html`, ${r.city}`} ${demoTag(r)}</p>${r.bio ? html`<p class="lead bio">${r.bio}</p>` : d.isMe && html`<p><a href="/rythmiseis#bio">Γράψε το bio σου</a></p>`}
           <p class="tags">${matchTag(d.match)}</p>
           <p class="actions">${d.isMe ? html`<a class="btn ghost small" href="/rythmiseis">Επεξεργασία προφίλ</a><button class="btn ghost small" type="button" id="logout">Αποσύνδεση</button>` : html`${!d.iBlock && followButton(r.username, d.iFollow)}<button class="btn ghost small" type="button" id="block">${d.iBlock ? 'Άρση αποκλεισμού' : 'Αποκλεισμός'}</button>`}</p>
           ${d.iBlock && html`<p class="muted">Έχεις αποκλείσει αυτό το προφίλ. Τα μηνύματά του δεν φαίνονται στα chat σου.</p>`}
@@ -478,9 +479,9 @@ export async function settings() {
   const u = state.me;
   return {
     title: 'Επεξεργασία προφίλ', className: 'narrow form-page',
-    body: html`<h1>Επεξεργασία προφίλ</h1><form class="stack" id="settings"><label>Όνομα<input name="name" value="${u.name}" required maxlength="60"></label><label>Πόλη<input name="city" value="${u.city}" maxlength="60"></label>
-      <label>Λίγα λόγια για μένα<textarea name="bio" rows="3" maxlength="240">${u.bio}</textarea></label>
-      <fieldset class="hues"><legend>Χρώμα</legend>${[0, 1, 2, 3, 4, 5].map((h) => html`<label><input type="radio" name="hue" value="${h}" ${h === u.hue ? html`checked` : ''}><span class="avatar hue-${h}"></span><span class="sr">Χρώμα ${h + 1}</span></label>`)}</fieldset>
+    body: html`<h1>Επεξεργασία προφίλ</h1><form class="stack" id="settings">${facePicker(u)}<label>Όνομα<input name="name" value="${u.name}" required maxlength="60"></label><label>Πόλη<input name="city" value="${u.city}" maxlength="60"></label>
+      <label>Bio<textarea name="bio" id="bio" rows="3" maxlength="240" aria-describedby="bio-left" placeholder="Τι διαβάζεις, τι αγαπάς, ποιο βιβλίο δανείζεις σε όλους">${u.bio}</textarea><small id="bio-left"></small></label>
+      <fieldset class="hues"><legend>Χρώμα, όταν δεν έχεις φωτογραφία</legend>${[0, 1, 2, 3, 4, 5].map((h) => html`<label><input type="radio" name="hue" value="${h}" ${h === u.hue ? html`checked` : ''}><span class="avatar hue-${h}"></span><span class="sr">Χρώμα ${h + 1}</span></label>`)}</fieldset>
       <p class="form-error" role="alert"></p><button class="btn" type="submit">Αποθήκευση</button></form>
       ${blocked.length > 0 && html`<section class="danger"><h2>Αποκλεισμένοι</h2><ul>${blocked.map((p) => html`<li><a class="person" href="/anagnostes/${p.username}">${avatar(p)}${p.name}</a><button class="btn ghost small" type="button" data-unblock="${p.username}">Άρση αποκλεισμού</button></li>`)}</ul></section>`}
       <section class="danger"><h2>Διαγραφή λογαριασμού</h2><details><summary>Θέλω να διαγράψω τον λογαριασμό μου</summary>
@@ -489,7 +490,12 @@ export async function settings() {
     mount(box) {
       button(box, '[data-unblock]', async (el) => { try { await api('PUT', `/readers/${encodeURIComponent(el.dataset.unblock)}/block`, { on: false }); show({ keepScroll: true }); } catch (error) { toast(error.message); } });
       onSubmit(box.querySelector('#erase'), async (body) => { await api('DELETE', '/me', body); signedIn({ user: null, visited: {} }); go('/'); toast('Ο λογαριασμός σου διαγράφηκε.'); });
-      onSubmit(box.querySelector('#settings'), async (body) => { signedIn(await api('PATCH', '/me', body)); toast('Το προφίλ σου ενημερώθηκε.'); go(`/anagnostes/${u.username}`); });
+      const photo = mountFace(box, u);
+      const bio = box.querySelector('#bio');
+      const left = () => { box.querySelector('#bio-left').textContent = `${bio.value.length} από 240 χαρακτήρες`; };
+      bio.addEventListener('input', left); left();
+      if (location.hash === '#bio') bio.focus();
+      onSubmit(box.querySelector('#settings'), async (body) => { signedIn(await api('PATCH', '/me', { ...body, photo: photo() })); toast('Το προφίλ σου ενημερώθηκε.'); go(`/anagnostes/${u.username}`); });
     },
   };
 }

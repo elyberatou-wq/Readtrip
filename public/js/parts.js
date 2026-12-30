@@ -13,6 +13,7 @@ const PATHS = {
   film: 'M7 3h10a1.5 1.5 0 011.5 1.5v15A1.5 1.5 0 0117 21H7a1.5 1.5 0 01-1.5-1.5v-15A1.5 1.5 0 017 3zM10 8.7l5 3.3-5 3.3z',
   group: 'M5 4.5h10.5A1.5 1.5 0 0117 6v13.5H6.5A1.5 1.5 0 015 18zM19.5 7v14.5H9M11 14.5s-3-1.8-3-3.7a1.6 1.6 0 013-.8 1.6 1.6 0 013 .8c0 1.9-3 3.7-3 3.7z',
   people: 'M9 11.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.8a3.5 3.5 0 010 6.4M18 14.5c2.2.8 3.5 2.8 3.5 5.5',
+  camera: 'M4.500 7.500h3l1.500-2.500h6l1.500 2.500h3A1.500 1.500 0 0121 9v9a1.500 1.500 0 01-1.500 1.500h-15A1.500 1.500 0 013 18V9a1.500 1.500 0 011.500-1.500zM12 16.500a3.500 3.500 0 100-7 3.500 3.500 0 000 7z',
   feed: 'M5 5h14M5 12h14M5 19h9', book: 'M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3zM5 17a3 3 0 013-3h11', out: 'M7 17L17 7M9 7h8v8', thumb: 'M7 11l4-7.5c1.5 0 2.5 1 2.5 2.5V9.5h5a2 2 0 012 2.3l-1.1 6.5a2 2 0 01-2 1.7H7zM3.5 11H7v9H3.5z',
 };
 export const icon = (name, solid) => html`<svg class="icon ${solid ? 'solid' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;
@@ -36,7 +37,7 @@ export const bookCard = (b) => html`<li class="book-card"><a href="/vivlia/${b.i
 export const bookGrid = (books) => html`<ul class="grid">${books.map(bookCard)}</ul>`;
 
 export const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').normalize('NFD').replace(/\p{M}/gu, '').toUpperCase();
-export const avatar = (p) => html`<span class="avatar hue-${p.hue}" aria-hidden="true">${initials(p.name)}</span>`;
+export const avatar = (p) => html`<span class="avatar hue-${p.hue}" aria-hidden="true">${initials(p.name)}${p.photo && html`<img src="${p.photo}" alt="" loading="lazy">`}</span>`;
 export const demoTag = (p) => p.demo ? html`<span class="demo">δοκιμαστικό προφίλ</span>` : '';
 
 /** Τα δέκα αστέρια που πατιούνται. */

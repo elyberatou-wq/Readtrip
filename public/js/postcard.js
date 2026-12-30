@@ -157,7 +157,7 @@ export async function pictures(books) {
     const timer = setTimeout(() => give(null), 5000);
     if (!b.cover.startsWith('data:')) img.crossOrigin = 'anonymous';
     img.onload = () => give(img.width > 20 ? [b.id, img] : null); img.onerror = () => give(null);
-    img.src = b.cover.startsWith('data:') ? b.cover : `${b.cover}?default=false`;
+    img.src = b.cover.startsWith('https:') ? `${b.cover}?default=false` : b.cover;
   });
   return new Map((await Promise.all(books.filter((b) => b.cover).map(load))).filter(Boolean));
 }
@@ -235,6 +235,8 @@ export function cards(s) {
         const y = 470 + (1060 - step * rows.length) / 2 + i * step + step / 2;
         ctx.fillStyle = CLOTH[m.hue]; ctx.beginPath(); ctx.arc(160, y, 54, 0, 7); ctx.fill();
         write(ctx, initials(m.name), 160, y - 20, { size: 42, lines: 1, font: SANS, weight: 700, color: CREAM });
+        const face = s.pics.get(m.id);
+        if (face) { ctx.save(); ctx.beginPath(); ctx.arc(160, y, 54, 0, 7); ctx.clip(); ctx.drawImage(face, 106, y - 54, 108, 108); ctx.restore(); }
         write(ctx, m.name, 250, y - 62, { size: 48, max: 480, lines: 1, align: 'left' });
         write(ctx, `${m.n} ${books(m.n)}`, 990, y - 56, { size: 40, lines: 1, font: SANS, align: 'right', color: MUTED });
         ctx.fillStyle = '#e8d3b1'; box(ctx, 250, y + 14, 740, 22, 11); ctx.fill();

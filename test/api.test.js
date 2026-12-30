@@ -404,3 +404,21 @@ test('παλιά βάση: ο λογαριασμός του παραδείγμα
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users WHERE is_demo = 1').get().n, 6);
   db.close();
 });
+
+test('φωτογραφία προφίλ και bio: μπαίνουν, φαίνονται στους άλλους, αφαιρούνται', async () => {
+  const me = await member('foto'); const other = await member('theatis');
+  const photo = `data:image/jpeg;base64,${Buffer.from('ffd8ffe000104a464946', 'hex').toString('base64')}`;
+  const { user } = await me('PATCH', '/api/me', { name: 'Φωτό', bio: 'Διαβάζω στο τρένο.', photo });
+  assert.match(user.photo, /^\/api\/photos\/\d+\?v=\d+$/);
+  const image = await fetch(base + user.photo);
+  assert.equal(image.headers.get('content-type'), 'image/jpeg');
+  assert.equal((await image.arrayBuffer()).byteLength, 10);
+  const seen = (await other('GET', '/api/readers')).readers;
+  assert.equal(seen.find((r) => r.username === 'foto').photo, user.photo);
+  assert.equal(seen.find((r) => r.demo).photo, null);
+  assert.equal((await other('GET', '/api/readers/foto')).reader.bio, 'Διαβάζω στο τρένο.');
+  assert.equal((await me('PATCH', '/api/me', { name: 'Φωτό' })).user.photo, user.photo, 'χωρίς αλλαγή, μένει');
+  for (const bad of ['data:image/svg+xml;base64,PHN2Zz4=', 'data:image/jpeg;base64,PHN2Zz4=', 7, 'x'.repeat(400_000)]) assert.equal((await me('PATCH', '/api/me', { name: 'Φωτό', photo: bad })).status, 400);
+  assert.equal((await me('PATCH', '/api/me', { name: 'Φωτό', photo: null })).user.photo, null);
+  assert.equal((await fetch(base + user.photo)).status, 404);
+});

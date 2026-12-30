@@ -16,10 +16,17 @@ export function openDatabase(file) {
       bio        TEXT NOT NULL DEFAULT '',
       city       TEXT NOT NULL DEFAULT '',
       hue        INTEGER NOT NULL DEFAULT 0,
+      photo      INTEGER, -- πότε μπήκε η φωτογραφία, ή κενό αν δεν έχει
       password   TEXT NOT NULL,
       is_demo    INTEGER NOT NULL DEFAULT 0,
       search     TEXT NOT NULL,
       created_at INTEGER NOT NULL
+    );
+
+    -- Χωριστά από τους χρήστες, για να μη διαβάζεται η εικόνα σε κάθε αίτημα.
+    CREATE TABLE IF NOT EXISTS photos (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      data    BLOB NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS sessions (
@@ -179,7 +186,9 @@ export function openDatabase(file) {
   if (!has.has('read_at')) {
     db.exec("ALTER TABLE marks ADD COLUMN read_at INTEGER; UPDATE marks SET read_at = updated_at WHERE status = 'read'");
   }
-  if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'handle')) {
+  const user = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
+  if (!user.has('photo')) db.exec('ALTER TABLE users ADD COLUMN photo INTEGER');
+  if (!user.has('handle')) {
     db.exec('ALTER TABLE users ADD COLUMN handle TEXT');
     for (const u of db.prepare('SELECT id, username FROM users').all()) db.prepare('UPDATE users SET handle = ? WHERE id = ?').run(userKey(u.username), u.id);
   }
