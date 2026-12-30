@@ -399,7 +399,7 @@ export async function reader({ params, query: search }) {
   return {
     title: r.name, className: 'profile',
     body: html`<header class="profile-head">
-        <div>${d.isMe ? html`<a class="my-face" href="/rythmiseis" aria-label="${r.photo ? 'Άλλαξε φωτογραφία' : 'Βάλε φωτογραφία'}">${avatar(r)}<i>${icon('camera')}</i></a>` : avatar(r)}<h1>${r.name}</h1><p class="muted">@${r.username}${r.city && html`, ${r.city}`} ${demoTag(r)}</p>${r.bio ? html`<p class="lead bio">${r.bio}</p>` : d.isMe && html`<p><a href="/rythmiseis#bio">Γράψε το bio σου</a></p>`}
+        <div>${d.isMe ? html`<a class="my-face" href="/rythmiseis" aria-label="${r.photo ? 'Άλλαξε φωτογραφία ή προσωπάκι' : 'Βάλε φωτογραφία ή προσωπάκι'}">${avatar(r)}<i>${icon('camera')}</i></a>` : avatar(r)}<h1>${r.name}</h1><p class="muted">@${r.username}${r.city && html`, ${r.city}`} ${demoTag(r)}</p>${r.bio ? html`<p class="lead bio">${r.bio}</p>` : d.isMe && html`<p><a href="/rythmiseis#bio">Γράψε το bio σου</a></p>`}
           <p class="tags">${matchTag(d.match)}</p>
           <p class="actions">${d.isMe ? html`<a class="btn ghost small" href="/rythmiseis">Επεξεργασία προφίλ</a><button class="btn ghost small" type="button" id="logout">Αποσύνδεση</button>` : html`${!d.iBlock && followButton(r.username, d.iFollow)}<button class="btn ghost small" type="button" id="block">${d.iBlock ? 'Άρση αποκλεισμού' : 'Αποκλεισμός'}</button>`}</p>
           ${d.iBlock && html`<p class="muted">Έχεις αποκλείσει αυτό το προφίλ. Τα μηνύματά του δεν φαίνονται στα chat σου.</p>`}
@@ -452,7 +452,7 @@ export function signup({ query: params }) {
       <label>Πώς σε λένε<input name="name" autocomplete="name" required maxlength="60"></label>
       <label>Όνομα χρήστη<input name="username" autocomplete="username" autocapitalize="none" required minlength="2" maxlength="30"><small>Στα ελληνικά ή στα αγγλικά, όπως σου αρέσει</small></label>
       <label>Πόλη (προαιρετικά)<input name="city" maxlength="60"></label>
-      <label>Κωδικός<input name="password" type="password" autocomplete="new-password" required minlength="8"><small>Τουλάχιστον 8 χαρακτήρες</small></label>
+      <label>Κωδικός<input name="password" type="password" autocomplete="new-password" required maxlength="200" aria-describedby="rule"><small id="rule">Απαιτούνται τουλάχιστον 8 χαρακτήρες. Μπορεί να είναι γράμματα, αριθμοί ή σύμβολα, όπως θέλεις.</small><small id="length" aria-live="polite"></small></label>
       <label>Ο κωδικός ξανά<input name="again" type="password" autocomplete="new-password" required aria-describedby="same"><small id="same" aria-live="polite">Για να σιγουρευτούμε ότι τον έγραψες σωστά</small></label>
       <p class="form-error" role="alert"></p><button class="btn" type="submit">Φτιάξε λογαριασμό</button></form>
       <p>Έχεις ήδη; <a href="/syndesi?${query({ meta: next })}">Συνδέσου</a></p>`,
@@ -465,7 +465,14 @@ export function signup({ query: params }) {
         note.classList.toggle('bad', wrong);
         again.setAttribute('aria-invalid', String(wrong));
       };
-      password.addEventListener('input', check); again.addEventListener('input', check);
+      const length = box.querySelector('#length');
+      const measure = () => {
+        const n = password.value.length; const short = n > 0 && n < 8;
+        length.textContent = !n ? '' : !short ? 'Εντάξει, φτάνουν' : n === 7 ? 'Λείπει 1 χαρακτήρας ακόμα' : `Λείπουν ${8 - n} χαρακτήρες ακόμα`;
+        length.classList.toggle('bad', short);
+        password.setCustomValidity(short ? 'Ο κωδικός θέλει τουλάχιστον 8 χαρακτήρες.' : '');
+      };
+      password.addEventListener('input', () => { measure(); check(); }); again.addEventListener('input', check);
       onSubmit(box.querySelector('#signup'), async ({ again: second, ...body }) => {
         if (second !== body.password) { again.focus(); throw new Error('Ο λογαριασμός δεν φτιάχτηκε ακόμα. Γράψε ξανά τον δεύτερο κωδικό.'); }
         signedIn(await api('POST', '/signup', body)); toast(`Καλώς ήρθες, ${state.me.name}!`); go(next, true);
