@@ -6,7 +6,6 @@ import { ERAS, ERA_BY_ID } from './eras.js';
 import { wordmark } from './logo.js';
 import { eraHead } from './scenes.js';
 import { APP_NAME } from './config.js';
-import { placesFor, ebooksFor, audiobooksFor } from './places.js';
 import { passport, mountPassport, eraStamp, stampHit } from './passport.js';
 import { tripDialog, mountTrips } from './trips.js';
 import { arrivedNote } from './circles.js';
@@ -115,7 +114,8 @@ async function loadOnline(section, q, known) {
 }
 
 /* ---------- Σελίδα βιβλίου ---------- */
-const place = (p) => html`<li><a href="${p.url}" target="_blank" rel="noopener" ${p.copy && html`data-copy="${p.copy}"`}><b>${p.name}</b><span>${p.note}</span>${icon('out')}</a></li>`;
+const place = (p) => html`<li><a href="${p.url}" target="_blank" rel="noopener"><b>${p.name}</b><span>${p.note}</span>${icon('out')}</a></li>`;
+const places = (list, none, checked) => (list.length ? html`<ul class="links">${list.map(place)}</ul><p class="muted tiny">Τελευταίος έλεγχος: ${checked}.</p>` : html`<p class="muted">${none}</p>`);
 const NO_MARK = { status: null, rating: null, review: '', spoiler: 0, recommend: 0, times: 1, heard: 0 };
 
 export async function book({ params }) {
@@ -146,15 +146,12 @@ export async function book({ params }) {
         <section><h2>Κριτικές</h2><ul class="reviews" id="reviews"></ul></section>
         <section class="find-it"><h2>Πού θα το βρω</h2>
           <fieldset class="how formats"><legend class="sr">Μορφή</legend>${[['print', 'book', 'Βιβλίο'], ['ebook', 'tablet', 'E-book'], ['audio', 'ears', 'Audiobook']].map(([value, sign, name], i) => html`<label><input type="radio" name="format" value="${value}" ${i === 0 && html`checked`}>${icon(sign)}${name}</label>`)}</fieldset>
-          <div class="format print"><ul class="links">${placesFor(b).map(place)}</ul>
-          <p class="muted tiny">Οι σύνδεσμοι ανοίγουν αναζήτηση. Το ${APP_NAME} δεν ξέρει αν υπάρχει διαθέσιμο αντίτυπο.</p>
+          <div class="format print">${places(data.shops.print, 'Δεν το βρήκαμε διαθέσιμο σε βιβλιοπωλείο. Μπορεί να έχει εξαντληθεί.', data.shops.checked)}
           <h3>Το είδαν αναγνώστες</h3><ul class="sightings" id="sightings"></ul>
           <form id="saw" class="stack"><label>Βιβλιοπωλείο ή βιβλιοθήκη<input name="place" required maxlength="80"></label><label>Πόλη<input name="city" maxlength="60"></label><p class="form-error" role="alert"></p><button class="btn ghost" type="submit">Το είδα εδώ</button></form>
           </div>
-          <div class="format ebook"><ul class="links">${ebooksFor(b).map(place)}</ul>
-          <p class="muted tiny">Οι σύνδεσμοι ανοίγουν αναζήτηση ή κατάλογο. Δεν έχουν όλα τα βιβλία e-book.</p></div>
-          <div class="format audio"><ul class="links">${audiobooksFor(b).map(place)}</ul>
-          <p class="muted tiny">Οι σύνδεσμοι ανοίγουν αναζήτηση ή κατάλογο. Δεν έχουν όλα τα βιβλία audiobook.</p></div>
+          <div class="format ebook">${places(data.shops.ebook, 'Δεν βρήκαμε e-book αυτού του βιβλίου.', data.shops.checked)}</div>
+          <div class="format audio">${places(data.shops.audio, 'Δεν βρήκαμε audiobook αυτού του βιβλίου.', data.shops.checked)}</div>
         </section>
       </div>
       ${data.editions.length > 0 && html`<section><h2>Άλλες εκδόσεις του ίδιου έργου</h2>${bookGrid(data.editions)}</section>`}`,
@@ -266,7 +263,6 @@ export async function book({ params }) {
         if (!id) return;
         try { await api('DELETE', `/sightings/${id}`); await refresh(); } catch (error) { toast(error.message); }
       });
-      button(box, '[data-copy]', async (el) => { try { await navigator.clipboard.writeText(el.dataset.copy); toast('Αντέγραψα τον τίτλο. Κάνε επικόλληση στην αναζήτησή τους.'); } catch { /* ο browser δεν το επιτρέπει: ο σύνδεσμος ανοίγει κανονικά */ } });
       drawMine();
       drawShared();
     },

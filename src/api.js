@@ -6,6 +6,7 @@ import { recommend, lucky } from './recommend.js';
 import { normalize, toLatin, cleanIsbn, userKey } from './text.js';
 import { circleRoutes, arrivals } from './circles.js';
 import { createAssistant } from './assistant.js';
+import { shopsFor } from './shops.js';
 
 export class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -290,7 +291,7 @@ export function createApi({ db, openLibrary }) {
       const spread = Array(10).fill(0);
       for (const r of all('SELECT rating, COUNT(*) AS n FROM marks WHERE book_id = ? AND rating IS NOT NULL GROUP BY rating', id)) spread[r.rating - 1] = r.n;
       return {
-        book, spread,
+        book, shops: shopsFor(book), spread,
         mine: ctx.user ? one('SELECT status, rating, review, spoiler, recommend, times, heard FROM marks WHERE book_id = ? AND user_id = ?', id, ctx.user.id) ?? null : null,
         reviews: activity("m.book_id = ? AND m.status = 'read'", [id], ctx.user, 50),
         rooms: all('SELECT r.id, r.kind, r.name FROM book_rooms br JOIN rooms r ON r.id = br.room_id WHERE br.book_id = ? ORDER BY r.kind, r.id', id),

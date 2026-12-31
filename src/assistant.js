@@ -1,7 +1,7 @@
 // Ο βοηθός. Διαβάζει την ερώτηση, ψάχνει στον κατάλογο και στις οδηγίες της εφαρμογής, και απαντά μόνο με ό,τι βρήκε.
 // Δουλεύει με κανόνες και όχι με μοντέλο AI: είναι δωρεάν, δεν θέλει κλειδί και δεν στέλνει τίποτα έξω από την εφαρμογή.
 import { ERAS, ERA_BY_ID } from '../public/js/eras.js';
-import { placesFor, ebooksFor, audiobooksFor } from '../public/js/places.js';
+import { shopsFor } from './shops.js';
 import { GENRES, searchClause } from './catalog.js';
 import { MOODS } from '../data/moods.js';
 import { HELP } from '../data/help.js';
@@ -152,7 +152,7 @@ export function createAssistant({ all, one, BOOK, STATS, unread, visited, sugges
   const about = (b) => b.description || [b.genre, b.era && ERA_BY_ID[b.era].name, b.place].filter(Boolean).join(', ') || null;
   const sentence = (t) => (t && !/[.!;…]$/.test(t) ? `${t}.` : t);
   const card = (b, why) => ({ id: b.id, title: b.title, author: b.author, cover: b.cover, why: why ?? about(b) });
-  const say = (text, { books = [], links = [], chips = [], wish = null, about: topic = null } = {}) => ({ text, books, links: links.map(([href, label, copy]) => ({ href, label, copy })), chips, wish, about: topic });
+  const say = (text, { books = [], links = [], chips = [], wish = null, about: topic = null } = {}) => ({ text, books, links: links.map(([href, label]) => ({ href, label })), chips, wish, about: topic });
 
   /** again: ζήτησε «κι άλλα», άρα δεν ξαναδείχνουμε τα ίδια. */
   function offer(wish, user, seen, again = false) {
@@ -204,9 +204,10 @@ export function createAssistant({ all, one, BOOK, STATS, unread, visited, sugges
   }
 
   function where(book, said) {
-    const [kind, places] = said('audio', 'ακουσ', 'ηχητικ') ? ['audiobook', audiobooksFor(book)] : said('ebook', 'e book', 'ηλεκτρονικ', 'kindle', 'pdf') ? ['e-book', ebooksFor(book)] : ['βιβλίο', placesFor(book)];
-    return say(`«${book.title}», σε ${kind}: ψάξε το εδώ. Οι σύνδεσμοι ανοίγουν αναζήτηση ή κατάλογο, δεν ξέρω αν υπάρχει διαθέσιμο.`,
-      { about: book.id, links: [...places.map((p) => [p.url, p.name, p.copy]), [`/vivlia/${book.id}`, 'Η σελίδα του βιβλίου']], chips: ['βιβλίο', 'e-book', 'audiobook'].filter((k) => k !== kind).map((k) => (k === 'βιβλίο' ? 'Πού θα το βρω;' : `Πού θα το βρω σε ${k};`)) });
+    const shops = shopsFor(book);
+    const [kind, places] = said('audio', 'ακουσ', 'ηχητικ') ? ['audiobook', shops.audio] : said('ebook', 'e book', 'ηλεκτρονικ', 'kindle', 'pdf') ? ['e-book', shops.ebook] : ['βιβλίο', shops.print];
+    return say(places.length ? `«${book.title}», σε ${kind}: θα το βρεις εδώ. Το ελέγξαμε στις ${shops.checked}.` : `Δεν βρήκαμε πού υπάρχει τώρα «${book.title}» σε ${kind}.`,
+      { about: book.id, links: [...places.map((p) => [p.url, p.name]), [`/vivlia/${book.id}`, 'Η σελίδα του βιβλίου']], chips: ['βιβλίο', 'e-book', 'audiobook'].filter((k) => k !== kind).map((k) => (k === 'βιβλίο' ? 'Πού θα το βρω;' : `Πού θα το βρω σε ${k};`)) });
   }
 
   function describe(b, user) {

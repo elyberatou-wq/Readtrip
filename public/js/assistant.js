@@ -10,7 +10,7 @@ let talk = fresh();
 let panel; let opener;
 
 const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(talk)); } catch { /* χωρίς αποθήκευση δουλεύει κανονικά */ } };
-const link = (l) => html`<a class="btn ghost small" href="${l.href}" ${l.href.startsWith('https:') && html`target="_blank" rel="noopener"`} ${l.copy && html`data-copy="${l.copy}"`}>${l.label}${l.href.startsWith('https:') && icon('out')}</a>`;
+const link = (l) => html`<a class="btn ghost small" href="${l.href}" ${l.href.startsWith('https:') && html`target="_blank" rel="noopener"`}>${l.label}${l.href.startsWith('https:') && icon('out')}</a>`;
 const line = (m, last) => m.mine ? html`<li class="msg me"><div class="bubble"><span class="sr">Εσύ: </span><span class="body">${m.text}</span></div></li>`
   : html`<li class="msg help"><img src="/mark.svg" alt="" width="32" height="32"><div class="bubble"><span class="sr">Βοηθός: </span><span class="body">${m.text}</span></div>
     ${m.books?.length > 0 && html`<ul class="told">${m.books.map((b) => html`<li><a href="/vivlia/${b.id}">${cover(b)}<span><b>${b.title}</b><span class="muted">${b.author}</span>${b.why && html`<span class="tiny">${b.why}</span>`}</span></a></li>`)}</ul>`}
@@ -69,7 +69,6 @@ export function mountAssistant() {
     if (chip) { send(chip.dataset.say); field.focus({ preventScroll: true }); }
     if (event.target.closest('[data-shut]')) toggle(false);
     if (event.target.closest('[data-fresh]')) { forgetTalk(); field.focus(); }
-    if (a?.dataset.copy) navigator.clipboard?.writeText(a.dataset.copy).then(() => toast('Ο τίτλος αντιγράφηκε για επικόλληση.'), () => {});
     // Στο κινητό η κουβέντα πιάνει όλη την οθόνη, οπότε κλείνει για να φανεί η σελίδα που άνοιξε.
     if (a?.getAttribute('href').startsWith('/') && matchMedia('(max-width: 760px)').matches) toggle(false);
   });

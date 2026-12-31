@@ -11,6 +11,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SEED_BOOKS } from '../data/seed-books.js';
+import { SAME_EDITION, OTHER_EDITION, DIGITAL } from '../data/shops.js';
 import { MOODS } from '../data/moods.js';
 import { HELP } from '../data/help.js';
 import { BOOK_ERAS } from '../data/book-eras.js';
@@ -352,8 +353,10 @@ test('βοηθός: βρίσκει βιβλία και θυμάται την κ�
   const say = talk();
   assert.deepEqual((await say('Θέλω ένα αστυνομικό στην Αθήνα')).titles.sort(), ['Ληξιπρόθεσμα δάνεια', 'Νυχτερινό δελτίο']);
   assert.deepEqual((await say('αλλά στο 2010')).titles, ['Ληξιπρόθεσμα δάνεια']);
-  assert.ok((await say('πού θα το βρω;')).links.some((l) => l.label === 'Skroutz' && l.href.includes(encodeURIComponent('Ληξιπρόθεσμα'))));
-  assert.ok((await say('και σε audiobook;')).links.some((l) => l.label === 'Bookvoice'));
+  assert.match((await say('πού θα το βρω;')).text, /Δεν βρήκαμε πού υπάρχει τώρα «Ληξιπρόθεσμα δάνεια»/);
+  assert.match((await say('και σε audiobook;')).text, /σε audiobook/);
+  await say('Η Φόνισσα');
+  assert.ok((await say('πού θα το βρω σε audiobook;')).links.some((l) => l.label === 'Bookvoice'));
   const again = talk();
   const first = (await again('κάτι αστείο')).titles; const second = (await again('κι άλλα')).titles;
   assert.equal(new Set([...first, ...second]).size, 6);
@@ -421,4 +424,20 @@ test('φωτογραφία προφίλ και bio: μπαίνουν, φαίνο
   for (const bad of ['data:image/svg+xml;base64,PHN2Zz4=', 'data:image/jpeg;base64,PHN2Zz4=', 7, 'x'.repeat(400_000)]) assert.equal((await me('PATCH', '/api/me', { name: 'Φωτό', photo: bad })).status, 400);
   assert.equal((await me('PATCH', '/api/me', { name: 'Φωτό', photo: null })).user.photo, null);
   assert.equal((await fetch(base + user.photo)).status, 404);
+});
+
+test('πού θα το βρω: μόνο ελεγμένες σελίδες του ίδιου του βιβλίου', async () => {
+  const call = client();
+  const shops = async (q) => (await call('GET', `/api/books/${(await find(call, q))[0].id}`)).shops;
+  const none = await shops('Εγώ σκότωσα τον Κέννεντυ'); // εξαντλημένο στην Πολιτεία
+  assert.deepEqual([none.print, none.ebook, none.audio], [[], [], []]);
+  const fonissa = await shops('Η Φόνισσα');
+  assert.match(fonissa.print[0].url, /politeianet\.gr\/el\/products\/\d{13}-alexandros-papadiamadhs-/);
+  assert.equal(fonissa.ebook[0].name, 'Ανοικτή Βιβλιοθήκη');
+  assert.equal(fonissa.audio.length, 2);
+  const db = openDatabase(':memory:'); seed(db);
+  const books = db.prepare('SELECT title, author FROM books').all();
+  for (const [title, author] of [...OTHER_EDITION, ...DIGITAL]) assert.ok(books.some((b) => b.title === title && b.author === author), `δεν υπάρχει στον κατάλογο: ${title}`);
+  assert.equal(new Set(SAME_EDITION).size, SAME_EDITION.length);
+  assert.ok(DIGITAL.every(([, , format, , url]) => ['ebook', 'audio'].includes(format) && url.startsWith('https://')));
 });
