@@ -173,7 +173,7 @@ export async function book({ params }) {
         const written = data.reviews.filter((r) => r.review || r.rating);
         const quiet = data.reviews.filter((r) => !r.review && !r.rating);
         $('#reviews').innerHTML = html`${written.map((r) => reviewCard(r, { withBook: false, me: state.me }))}${!written.length && html`<li class="muted">Καμία κριτική ακόμα. Βάλε τα πρώτα αστέρια.</li>`}
-          ${quiet.length > 0 && html`<li class="quiet"><span>Το διάβασαν επίσης</span>${quiet.map((r) => html`<a class="person" href="/anagnostes/${r.username}">${avatar(r)}${r.name}</a>`)}</li>`}`;
+          ${quiet.length > 0 && html`<li class="quiet"><span>Το διάβασαν</span>${quiet.map((r) => html`<a class="person" href="/anagnostes/${r.username}">${avatar(r)}${r.name}</a>`)}</li>`}`;
         $('#sightings').innerHTML = html`${data.sightings.map((s) => html`<li><b>${s.place}</b>${s.city && html`, ${s.city}`}<span class="muted">${s.name}, ${ago(s.at)}${s.username === state.me?.username && html` <button class="linky" type="button" data-unsee="${s.id}">Διαγραφή</button>`}</span></li>`)}${!data.sightings.length && html`<li class="muted">Κανείς ακόμα. Αν το δεις κάπου, γράψ᾿ το για τους επόμενους.</li>`}`;
       };
       const refresh = async () => { data = await api('GET', `/books/${b.id}`); drawShared(); };
