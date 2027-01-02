@@ -200,7 +200,6 @@ export const OTHER_EDITION = [
   ['Ο κόκκινος βράχος', 'Γρηγόριος Ξενόπουλος', '9789603020707-grhgorios-xenopoulos-blassh-adelfoi-o-kokkinos-braxos'],
   ['Η λυγερή', 'Ανδρέας Καρκαβίτσας', '9789600506129-andreas-karkabitsas-estia-h-lugerh'],
   ['Θάνατος παλικαριού', 'Κωστής Παλαμάς', '9789607317094-kosths-palamas-nostos-thanatos-palikariou'],
-  ['Η κάθοδος των εννιά', 'Θανάσης Βαλτινός', '9789600513004-thanashs-baltinos-estia-h-kathodos-ton-ennia'],
   ['Ιμαρέτ', 'Γιάννης Καλπούζος', '9786180113488-giannhs-kalpouzos-psuxogios-oi-duo-filoi-kai-o-pappous-ismahl-imaret-proto-biblio'],
   ['Για ένα φιλότιμο', 'Γιώργος Ιωάννου', '9789600400496-giorgos-ioannou-kedros-gia-ena-filotimo'],
   ['Ζ', 'Βασίλης Βασιλικός', '9789600118124-basilhs-basilikos-GUTENBERG-z-fadastiko-dokimader-enos-eglhmatos-ALDINA-3'],
